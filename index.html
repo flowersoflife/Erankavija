@@ -1,0 +1,1008 @@
+<!doctype html>
+<html lang="fi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Eränkävijä</title>
+<meta name="claude:search" content="Eränkävijä on suomenkielinen selviytymis- ja keräilypeli oikealla kartalla. Pelaaja kulkee maastossa, avaa ruutuja, kerää risuja, luita ja kiviä, valmistaa työkaluja, sytyttää nuotion, kalastaa ja pyydystää eläimiä. Ulkoasu on puuta ja pergamenttia.">
+<meta name="theme-color" content="#4c2d13">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+English+SC&family=Alegreya:wght@500;700&display=swap">
+<style>
+:root{--wood:repeating-linear-gradient(90deg,#5a3719 0 38px,#4c2d13 38px 40px,#64401f 40px 86px,#4c2d13 86px 88px);--paper:#ead9ae;--ink:#2b1b0e;--gold:#f2c85b}
+*{box-sizing:border-box}
+body{margin:0;font:500 16px Alegreya,Georgia,serif;background:var(--paper);color:var(--ink);display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden}
+header{padding:8px 10px;background:var(--wood);color:var(--gold);border-bottom:4px solid var(--ink);z-index:2}
+#status{font:19px/1.15 "IM Fell English SC",Georgia,serif;text-shadow:2px 2px 0 #000}
+#bars{display:flex;gap:10px;margin-top:6px;font-size:13px}
+#bars div{flex:1;min-width:0;display:flex;align-items:center;gap:5px}
+#bars i{flex:1;height:9px;border:1.5px solid var(--ink);border-radius:5px;background:#24160b;overflow:hidden}
+#bars b{display:block;height:100%;transition:width .5s}
+#warn{display:none;padding:5px 10px;background:#8c2f1b;color:#fff3d6;font-weight:700;font-size:14px}
+#stage{position:relative;flex:1;min-height:35%}
+#map{position:absolute;inset:0;background:#d9c48f;z-index:0}
+#stage::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 38px #2b1b0eaa;z-index:1}
+#fabs{position:absolute;right:8px;top:8px;z-index:3;display:grid;gap:8px}
+#fabs button{width:46px;height:46px;padding:0;display:grid;place-items:center}
+#fabs svg{width:26px;height:26px}
+nav{display:flex;gap:4px;padding:5px;background:var(--wood);border-block:4px solid var(--ink)}
+nav button{flex:1;padding:4px 2px;font-size:14px;display:grid;justify-items:center;min-width:0}
+button,select{font:700 15px Alegreya,Georgia,serif;padding:6px 12px;min-height:40px;color:var(--ink);background:linear-gradient(#f7dc8c,#c9922f);border:2px solid var(--ink);border-radius:8px;box-shadow:0 3px 0 var(--ink);touch-action:manipulation}
+button:active{transform:translateY(3px);box-shadow:none}
+button:disabled{filter:grayscale(.8);opacity:.6}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #1f4e8c;outline-offset:2px}
+nav button.on{background:linear-gradient(#fff3c4,#f2c85b);transform:translateY(3px);box-shadow:none}
+#panel{height:40%;overflow:auto;padding:8px 10px 20px;background:radial-gradient(#f4e7c3,#dcc48c)}
+#panel h3{font:20px "IM Fell English SC",Georgia,serif;margin:12px 0 2px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:2px dashed #a8874f}
+.row>div{flex:1;min-width:0}
+.row.dim{opacity:.62}
+small{color:#57401f;display:block;font-size:14px}
+.goal{display:flex;gap:8px;align-items:center;padding:7px 10px;background:#fff6d8;border:2px solid var(--ink);border-radius:8px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+input[type=text]{font:16px Alegreya,Georgia,serif;width:100%;padding:8px;border:2px solid var(--ink);border-radius:8px;background:#fff8e2;color:var(--ink)}
+.leaflet-container .leaflet-control-attribution{font-size:10px;background:#fff6d8cc}
+.sprite{background:none;border:0;filter:drop-shadow(0 4px 3px #000a)}
+.sprite svg{transform-origin:50% 90%}
+.ico{display:block;flex:none}
+.new svg{animation:pop .5s cubic-bezier(.3,1.8,.6,1)}
+.near svg{animation:bob 1.3s ease-in-out infinite alternate}
+.far{opacity:.6}
+.hit svg{animation:hit .38s infinite}
+.fire svg{animation:fire .45s ease-in-out infinite alternate}
+.run svg{animation:hop .3s ease-out infinite alternate}
+.me svg{animation:step .35s ease-in-out infinite alternate}
+.me.still svg{animation:none}
+@keyframes pop{0%{transform:scale(0)}100%{transform:scale(1)}}
+@keyframes bob{to{transform:translateY(-5px)}}
+@keyframes hit{25%{transform:rotate(-9deg)}75%{transform:rotate(9deg)}}
+@keyframes fire{to{transform:scale(1.08,1.14) skewX(3deg)}}
+@keyframes hop{to{transform:translateY(-8px) rotate(-6deg)}}
+@keyframes step{0%{transform:rotate(-4deg)}100%{transform:rotate(4deg) translateY(-3px)}}
+.fly{position:fixed;z-index:1200;pointer-events:none;transition:transform .55s cubic-bezier(.5,-.3,.8,.6),opacity .55s}
+#msg{position:absolute;left:8px;right:8px;bottom:34px;z-index:4;background:var(--paper);border:4px double var(--ink);border-radius:10px;padding:8px;box-shadow:0 6px 14px #0008;display:none}
+.modal{position:fixed;inset:0;z-index:2000;display:none;place-items:center;padding:14px;background:#1a0f06cc;overflow:auto}
+.modal.open{display:grid}
+.card{max-width:440px;width:100%;background:radial-gradient(#f4e7c3,#dcc48c);border:4px double var(--ink);border-radius:12px;padding:16px;box-shadow:0 10px 30px #000}
+.card h1{font:38px/1 "IM Fell English SC",Georgia,serif;margin:0 0 6px;text-align:center}
+.card .art{display:flex;justify-content:center;gap:6px;margin-bottom:8px}
+.card ul{padding-left:20px;margin:8px 0}
+.card button{width:100%;margin-top:8px;min-height:48px;font-size:17px}
+#fishBtn.bite{background:linear-gradient(#ffb199,#d2452b);animation:hit .2s infinite}
+#float{height:120px;border:3px solid var(--ink);border-radius:10px;background:linear-gradient(#a7cfe0 40%,#3f86ab 40%);position:relative;overflow:hidden}
+#float i{position:absolute;left:50%;top:32%;width:16px;height:30px;margin-left:-8px;border-radius:8px;border:2px solid var(--ink);background:linear-gradient(#d2452b 50%,#fff 50%);animation:bob 1s ease-in-out infinite alternate}
+#float.bite i{top:48%;animation:hit .15s infinite}
+@media (min-width:800px) and (orientation:landscape){body{display:grid;grid-template:auto auto 1fr auto/1fr 400px}header{grid-column:1/3}#warn{grid-column:1/3}#stage{grid-column:1;grid-row:3/5}nav{grid-column:2;grid-row:4}#panel{grid-column:2;grid-row:3;height:auto;min-height:0}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<header><div id="status">Eränkävijä</div><div id="bars"></div></header>
+<div id="warn" role="status"></div>
+<div id="stage"><div id="map"></div><div id="fabs"></div><div id="msg" role="status"></div></div>
+<nav></nav>
+<div id="panel"></div>
+<div class="modal" id="start"></div>
+<div class="modal" id="fish"><div class="card"><h1>Kalastus</h1><div id="float"><i></i></div><p id="fishText"></p><button id="fishBtn">Vedä!</button><button id="fishStop">Lopeta</button></div></div>
+<!--DEMO-->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+"use strict";
+// ---------- Oletusasetukset (sama rakenne kuin taulukossa) ----------
+const rows = s => s.trim().split("\n").map(r => r.split("|"));
+const DEFAULTS = {
+Resurssit: [["Resurssi","Koko"], ...rows(`
+Puu|Iso
+Risut|Pieni
+Marjat|Pieni
+Märät luut|Keski
+Kivi|Keski
+Pieni kivi|Pieni
+Rauta|Pieni
+Kulta|Pieni
+Timantit|Pieni
+Kuivat luut|Keski
+Kala|Pieni
+Juomavesi|Pieni
+Merivesi|Pieni
+Peruna|Pieni
+Vilja|Pieni
+Puuvilla|Pieni
+Keppi|Pieni
+Juuret|Pieni
+Puun kuori|Pieni
+Naru|Pieni
+Tukki|Iso
+Tikku|Pieni
+Nahka|Keski
+Liha|Pieni
+Rasva|Pieni`)],
+Kantaminen: [["Väline","Pieni","Keski","Iso"], ...rows(`
+Kädet|1|1|1
+Kori|3|1|0
+Reppu|5|2|1
+Rinkka|10|3|1
+Kärry|0|8|4
+Arkku|50|16|8`)],
+Spawnaus: [["Esine","Alue","Perus","Iso alue","Arvo","Työkalu"], ...rows(`
+Puu|Metsä|0.05|0.1||Kirves
+Pieni kivi|Kallio|0.2|0.4||
+Märät luut|Metsä|0.07|0.14||
+Keppi|Metsä|0.07|0.14||
+Risut|Metsä|0.15|0.3||
+Marjat|Metsä|0.1|0.2||
+Juuret|Metsä|0.08|0.16||Puukko
+Puun kuori|Metsä|0.08|0.16||Puukko
+Kivi|Kallio|0.1|0.2||
+Rauta|Kallio|0.03|0.06||
+Kulta|Kallio|0.005|0.01||
+Timantit|Kallio|0.001|0.002||
+Kuivat luut|Kallio|0.03|0.06||
+Kala|Järvi, lampi, meri|0.1|0.2||
+Tukki|Metsä|0.05|0.1||Kirves
+Tikku|Metsä|0.2|0.4||
+Juomavesi|Järvi, lampi|0.5|1||
+Merivesi|Meri|0.5|1||
+Peruna|Pelto|0.1|0.2||
+Vilja|Pelto|0.1|0.2||
+Puuvilla|Pelto|0.1|0.2||`)],
+PeliReseptit: [["Tuote","Tyyppi","Tulos","Aine1","Määrä1","Aine2","Määrä2","Aine3","Määrä3","Vaatii"], ...rows(`
+Puukko|työkalu|1|Märät luut|1|||||
+Puukko|työkalu|1|Kuivat luut|1|||||
+Naru|materiaali|1|Juuret|1|||||Puukko
+Naru|materiaali|1|Puun kuori|1|||||Puukko
+Kori|väline|1|Risut|5|||||
+Työpöytä|rakennelma|1|Keppi|10|Naru|15|||
+Arkku|rakennelma|1|Keppi|10|Risut|10|Naru|10|Työpöytä
+Kirves|työkalu|1|Kivi|1|Naru|1|Keppi|1|Työpöytä
+Kangas|materiaali|1|Puuvilla|5|||||
+Reppu|väline|1|Kangas|5|||||
+Rinkka|väline|1|Kangas|8|Puu|2|||
+Kärry|väline|1|Puu|10|||||
+Nuotio|rakennelma|1|Keppi|5|Rasva|1|||
+Palkeet|työkalu|1|Nahka|1|Tikku|3|Naru|1|Työpöytä
+Sahanterä|materiaali|1|Rauta|2|||||Nuotio, Palkeet
+Saha|työkalu|1|Sahanterä|1|Keppi|1|||Työpöytä
+Lauta|materiaali|4|Tukki|1|||||Saha
+Jauho|materiaali|1|Vilja|3|||||
+Leipä|materiaali|1|Jauho|1|Juomavesi|1|||Nuotio
+Suola|materiaali|1|Merivesi|1|||||Nuotio`)],
+Eläimet: [["Eläin","Alue","Pakonopeus km/h"],["Peura","Pelto","10"],["Jänis","Pelto","7"]],
+Pudotukset: [["Eläin","Esine","Putoaa","1 kpl","2 kpl","3 kpl"], ...rows(`
+Peura|Rasva|0.4|0.7|0.3|0
+Peura|Nahka|0.7|0.7|0.3|0
+Peura|Liha|0.7|0.7|0.3|0
+Peura|Luut|0.7|0.7|0.3|0
+Jänis|Rasva|0.4|1|0|0
+Jänis|Nahka|0.7|1|0|0
+Jänis|Liha|0.7|1|0|0
+Jänis|Luut|0.7|1|0|0`)],
+Asetukset: [["Asetus","Arvo"],["Ruudun koko m","50"],["Iso alue hehtaaria","5"],["Uusiutumistunti","3"],["Eläimen mahdollisuus","0.2"],["Kiinniottoetäisyys m","10"],
+  // Lisätyt asetukset (ehdotuksia). Taulukon Asetukset-välilehti voi muuttaa näitäkin.
+  ["Keräysetäisyys m","40"],["Suurin nopeus km/h","20"],["Märkä puukko käyttöä","15"],["Kuiva puukko käyttöä","60"],
+  ["Tikku palaa min","1"],["Risut palaa min","3"],["Keppi palaa min","8"],["Nälkä kilometrillä","10"],["Jano kilometrillä","15"],
+  ["Sato istutuksesta","4"],["Istutuksia ruudussa","5"],["Eläinlauman koko","1"]],
+Rakennukset: [["Rakennus","Raaka-aineet","Tuotteet"], ...rows(`
+Varasto|Kaikki resurssit|Säilytys
+Verstas|Puu, risut|Kori, kärry
+Kutomo|Puuvilla|Kangas, reppu, rinkka
+Sulatto ja paja|Rauta, kulta|Työkalut, esineet
+Mylly|Vilja|Jauho
+Leipomo|Jauho|Leipä
+Keittiö|Kala, peruna, marjat, merivesi|Ruoka, suola`)],
+// Ehdotuksia: suunnittelijan taulukossa ei ollut näille hintoja.
+"Lisäreseptit": [["Tuote","Tyyppi","Tulos","Aine1","Määrä1","Aine2","Määrä2","Aine3","Määrä3","Vaatii"], ...rows(`
+Nuotio|rakennelma|1|Risut|5|Rasva|1|||
+Nuotio|rakennelma|1|Tikku|5|Rasva|1|||
+Paistettu kala|ruoka|1|Kala|1|||||Nuotio
+Paistettu liha|ruoka|1|Liha|1|||||Nuotio
+Paistettu peruna|ruoka|1|Peruna|1|||||Nuotio
+Varasto|rakennus|1|Lauta|8|Keppi|10|Naru|5|Kirves
+Verstas|rakennus|1|Lauta|4|Keppi|10|Naru|5|Työpöytä
+Kutomo|rakennus|1|Lauta|6|Keppi|10|Naru|10|Kirves
+Sulatto ja paja|rakennus|1|Kivi|10|Lauta|4|Nahka|2|Kirves
+Mylly|rakennus|1|Kivi|6|Lauta|6|||Kirves
+Leipomo|rakennus|1|Kivi|8|Lauta|4|||Kirves
+Keittiö|rakennus|1|Kivi|6|Lauta|4|Keppi|5|Kirves`)],
+Ruoka: [["Ruoka","Nälkä","Jano"], ...rows(`
+Marjat|8|4
+Leipä|35|0
+Paistettu kala|30|0
+Paistettu liha|40|0
+Paistettu peruna|20|0
+Juomavesi|0|40`)]
+};
+
+// ---------- Grafiikat (itse piirretyt SVG-kuvakkeet) ----------
+const P = (d, f, x="") => `<path d="${d}" fill="${f}" stroke="#2b1b0e" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" ${x}/>`;
+const O = (x, y, r, f) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" stroke="#2b1b0e" stroke-width="2.5"/>`;
+const L2 = (d, c, w=5) => `<path d="${d}" fill="none" stroke="#2b1b0e" stroke-width="${w+4}" stroke-linecap="round"/><path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`;
+const rock = f => P("M8 48L14 26L30 14L48 20L58 42L46 54L20 56Z", f) + P("M14 26L30 32L48 20M30 32L34 55", "none", 'opacity=".5"');
+const blob = f => P("M14 22C26 8 52 14 52 32C54 52 34 58 20 50C8 42 6 32 14 22Z", f);
+const sack = f => P("M22 16L42 16L36 24C54 30 58 56 44 58L20 58C6 56 10 30 28 24Z", f);
+const bone = f => L2("M18 46L46 18", f, 8) + O(13,45,6,f) + O(20,52,6,f) + O(44,12,6,f) + O(52,20,6,f);
+const house = (roof, sign) => P("M10 30H54V58H10Z", "#a9794a") + P("M10 40H54M10 49H54", "none", 'opacity=".45"') + P("M4 32L32 8L60 32Z", roof) + P("M26 58V42H38V58Z", "#4c2d13") + `<g transform="translate(20 14) scale(.38)">${sign}</g>`;
+const steam = L2("M22 16C18 11 26 9 22 4M34 14C30 9 38 7 34 2", "#fff", 2);
+const ART = {
+  "Puu": L2("M32 58V36", "#7a4a22", 9) + P("M32 4L52 28H43L56 44H8L21 28H12Z", "#2f6b35"),
+  "Tukki": P("M8 22H46V46H8Z", "#8a5a2b") + `<ellipse cx="46" cy="34" rx="9" ry="12" fill="#d9b074" stroke="#2b1b0e" stroke-width="2.5"/>` + O(46,34,4,"#b98a4e"),
+  "Lauta": P("M6 40L44 10L56 18L18 50Z", "#d9a55c") + P("M12 50L50 20L58 28L22 58Z", "#c18b45"),
+  "Keppi": L2("M14 54L50 10M32 32L48 34", "#9a6a35"), "Tikku": L2("M20 50L46 16", "#b08550", 3),
+  "Risut": L2("M10 52L52 14M14 36L54 46M24 56L38 8", "#80552c", 3),
+  "Juuret": L2("M32 8V26L18 56M32 26L34 56M32 30L52 50", "#a77c4f", 4),
+  "Puun kuori": P("M16 8L44 12L50 56L22 54C30 38 12 26 16 8Z", "#8b6239") + P("M26 18L30 34M38 24L40 46", "none"),
+  "Marjat": L2("M32 8L22 30M32 8L44 28", "#4d7a32", 2) + O(20,40,11,"#b3243b") + O(44,38,11,"#b3243b") + O(32,50,10,"#d23a4c"),
+  "Märät luut": bone("#e9d3b0"), "Kuivat luut": bone("#f7f1de"),
+  "Kivi": rock("#8d8f8c"), "Pieni kivi": `<g transform="translate(12 16) scale(.65)">${rock("#9b9d98")}</g>`,
+  "Rauta": rock("#8a5b4b") + O(24,40,4,"#c9cdd2") + O(42,34,5,"#c9cdd2"),
+  "Kulta": rock("#77726a") + O(24,40,5,"#f2c230") + O(42,34,6,"#f2c230"),
+  "Timantit": P("M18 12H46L58 26L32 56L6 26Z", "#8fe3ee") + P("M6 26H58M18 12L32 56L46 12", "none"),
+  "Kala": P("M6 32C18 12 40 14 48 30L60 18V46L48 34C40 50 18 52 6 32Z", "#5f8fa8") + O(17,28,2.5,"#111"),
+  "Juomavesi": P("M32 6C44 24 50 32 50 42A18 18 0 0 1 14 42C14 32 20 24 32 6Z", "#4aa3df"),
+  "Merivesi": P("M32 6C44 24 50 32 50 42A18 18 0 0 1 14 42C14 32 20 24 32 6Z", "#2b7f8c"),
+  "Suola": sack("#e9e4d4") + O(32,42,4,"#fff"), "Jauho": sack("#e8dcbc"), "Peruna": blob("#c49a5a") + O(24,30,2,"#6b4a22") + O(40,42,2,"#6b4a22"),
+  "Vilja": L2("M32 58V14M22 58L16 20M42 58L48 20", "#c99a2e", 3) + O(32,12,6,"#e8bd45") + O(16,19,6,"#e8bd45") + O(48,19,6,"#e8bd45"),
+  "Puuvilla": L2("M32 58V36", "#6b4a22", 3) + O(22,28,12,"#fbf9f2") + O(42,28,12,"#fbf9f2") + O(32,18,12,"#fff"),
+  "Naru": O(32,32,22,"#c4a26a") + O(32,32,14,"#b08d55") + O(32,32,6,"#3b2a18") + L2("M50 44L58 58", "#c4a26a", 3),
+  "Nahka": P("M16 8L26 16H38L48 8L56 22L48 30L56 52L42 48L32 58L22 48L8 52L16 30L8 22Z", "#a8713d"),
+  "Liha": blob("#b8433f") + O(34,32,8,"#efd9c4"), "Rasva": blob("#f1e3a8"),
+  "Leipä": P("M8 40C8 16 56 16 56 40V50H8Z", "#c7873c") + P("M22 24L18 34M36 22L32 32M48 28L44 36", "none"),
+  "Kangas": P("M10 18L50 10L56 46L16 56Z", "#cdb892") + P("M20 24L46 19M22 34L50 29", "none"),
+  "Puukko": P("M26 38L52 6C58 20 46 34 34 46Z", "#d5d9dc") + L2("M28 42L14 56", "#7a4a22", 8),
+  "Kirves": L2("M16 58L42 14", "#8a5a2b", 6) + P("M32 10C44 2 58 12 58 28L44 24L36 26Z", "#9ea3a6"),
+  "Saha": P("M6 40L50 16L56 28L50 30L52 36L45 37L46 43L38 43L39 49L14 52Z", "#c3c9cc") + L2("M10 44L6 56", "#7a4a22", 9),
+  "Sahanterä": P("M4 26H60V36L54 44L48 36L42 44L36 36L30 44L24 36L18 44L12 36L4 36Z", "#c3c9cc"),
+  "Palkeet": P("M10 20C30 6 50 18 46 32C50 46 30 58 10 44Z", "#8b4f2b") + L2("M46 32H60", "#777", 4) + P("M10 20V44", "none"),
+  "Kori": L2("M16 28C16 4 48 4 48 28", "#a8793f", 4) + P("M8 28H56L48 56H16Z", "#c4914f") + P("M12 40H52M22 28L26 56M42 28L38 56", "none"),
+  "Reppu": L2("M22 18C22 4 42 4 42 18", "#6b4423", 4) + P("M12 22Q32 8 52 22L50 58H14Z", "#8d6a3f") + P("M18 38H46V52H18Z", "#a5804f"),
+  "Rinkka": L2("M14 6V60M50 6V60", "#9a6a35", 4) + P("M16 14H48V48H16Z", "#5d6b3c") + P("M14 6H50V16H14Z", "#b3925e"),
+  "Kärry": P("M6 18H50L46 40H12Z", "#a0682f") + L2("M50 22L62 12", "#7a4a22", 4) + O(20,46,11,"#6b4423") + O(20,46,3,"#ccc") + O(44,46,11,"#6b4423") + O(44,46,3,"#ccc"),
+  "Kädet": P("M18 58L12 34L18 30L24 40V12H30V32V8H36V32V10H42V34V16H48V42L44 58Z", "#e0ac7e"),
+  "Työpöytä": L2("M14 28V56M50 28V56M14 44H50", "#7a4a22", 5) + P("M4 18H60V30H4Z", "#c18b45"),
+  "Arkku": P("M8 28Q8 10 32 10Q56 10 56 28V56H8Z", "#8a5a2b") + P("M8 30H56M18 14V56M46 14V56", "none") + P("M27 26H37V40H27Z", "#e2b53e"),
+  "Nuotio": L2("M10 46L54 58M54 46L10 58", "#7a4a22", 6) + P("M32 4C50 22 50 46 32 50C14 46 16 28 26 20C26 30 32 30 32 4Z", "#f08a24") + P("M32 28C42 38 38 48 32 48C24 46 26 38 32 28Z", "#ffd84a"),
+  "Peura": L2("M44 18L40 4M44 12L52 4M40 8L32 4", "#c9a86a", 3) + L2("M18 40V58M26 40V58M38 40V58", "#7a4a22", 4) + P("M10 32Q28 24 40 34L42 20L58 24L56 32L48 32L46 46H14Z", "#a86b36") + O(49,25,1.5,"#111"),
+  "Jänis": P("M38 26C32 4 40 2 46 24M44 24C48 2 58 6 50 28", "#b9a48a") + blob("#a8927a") + O(46,30,11,"#b9a48a") + O(49,28,1.5,"#111") + O(10,36,6,"#fff"),
+  "Paistettu kala": steam + P("M6 38C18 20 40 22 48 36L60 26V50L48 40C40 54 18 56 6 38Z", "#c98a3e") + P("M22 30L20 46M31 28L30 49", "none"),
+  "Paistettu liha": steam + `<g transform="translate(4 10) scale(.85)">${blob("#8a4a26") + O(34,32,7,"#f0dcb8")}</g>`,
+  "Paistettu peruna": steam + `<g transform="translate(4 10) scale(.85)">${blob("#d99b45") + P("M22 24L40 44", "none")}</g>`,
+  "Sammunut nuotio": L2("M10 46L54 58M54 46L10 58", "#4a3a2c", 6) + P("M18 50Q32 34 46 50Z", "#6d675f"),
+  "Pelto": P("M4 54L20 16H44L60 54Z", "#b98a45") + P("M16 54L26 16M32 54V16M48 54L38 16", "none"),
+  "Taimi": P("M8 50Q32 34 56 50V56H8Z", "#6b4423") + L2("M32 46V28", "#4d8a32", 3) + P("M32 32C16 32 14 18 14 16C26 14 32 22 32 32ZM32 28C46 28 50 16 50 12C38 10 32 18 32 28Z", "#6fae3f"),
+  "Pelaaja": O(32,32,28,"#1f4e8c") + P("M18 54C18 34 46 34 46 54", "#7a5a34") + O(32,26,10,"#e8b88a") + P("M16 22H48L40 18Q32 4 24 18Z", "#5a3a1c")
+};
+Object.assign(ART, {
+  "Varasto": house("#7d3b22", ART["Arkku"]), "Verstas": house("#5c6b2e", ART["Kirves"]), "Kutomo": house("#7a5a8a", ART["Puuvilla"]),
+  "Sulatto ja paja": house("#4a4a4f", ART["Nuotio"]), "Mylly": house("#b58a2e", ART["Vilja"]), "Leipomo": house("#a4532a", ART["Leipä"]), "Keittiö": house("#2f6d73", ART["Kala"])
+});
+const icon = (n, size=40) => `<svg class="ico" viewBox="0 0 64 64" width="${size}" height="${size}" aria-hidden="true">${ART[n] || sack("#b59a6d")}</svg>`;
+const sprite = (n, size) => L.divIcon({ html:icon(n, size), className:"sprite", iconSize:[size, size] });
+
+// ---------- Tallennus ----------
+// Vain tämän laitteen selaimeen. Sijaintihistoriaa ei tallenneta: avatut ruudut poistuvat seuraavassa uusiutumisessa.
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const isCreator = () => location.hash === "#luoja";   // HUOM: vain piilottaa asetukset. Oikea valvonta tarvitsee palvelimen.
+let sheets = load("asetukset", null) || DEFAULTS;
+const EMPTY = () => ({ inv:{}, tools:[], built:[], carry:"Kädet", owned:["Kädet"], piles:[], opened:{}, crops:[], cart:null, dur:{}, made:{}, food:100, water:100 });
+let testMode = !!window.DEMO, S;
+const saveKey = () => testMode ? "peli-testi" : "peli";   // testitila ei sotke oikeaa peliä
+function loadGame() {
+  S = Object.assign(EMPTY(), load(saveKey(), {}));
+  for (const id in S.opened) if (!S.opened[id].items) delete S.opened[id];   // vanha tallennusmuoto
+  if (S.owned.includes("Kärry")) {                                            // kärry oli ennen kantoväline, nyt se on kartalla
+    S.owned = S.owned.filter(x => x !== "Kärry");
+    if (!S.cart) S.cart = { p:null, inv:{}, chest:null, held:false };
+    if (S.carry === "Kärry") { S.cart.inv = S.inv; S.inv = {}; S.carry = "Kädet"; }
+  }
+  if (S.tools.includes("Puukko") && !S.dur.Puukko) S.dur.Puukko = 15;
+  for (const b of S.built) { b.inv ||= STORES.includes(b.name) ? {} : undefined; if (b.name === "Nuotio") b.until ||= 0; }
+}
+const save = () => store(saveKey(), S);
+
+// ---------- Asetusten tulkinta ----------
+const num = v => { const t = String(v ?? "").trim().replace(",", "."); const n = parseFloat(t); return isNaN(n) ? 0 : t.endsWith("%") ? n / 100 : n; };
+const table = name => { const [h, ...r] = sheets[name] || DEFAULTS[name];
+  return r.filter(x => x[0]).map(x => Object.fromEntries(h.map((k, i) => [k, x[i] ?? ""]))); };
+const list = v => String(v ?? "").split(",").map(x => x.trim()).filter(Boolean);
+const STORES = ["Arkku", "Varasto"];
+let C;
+function compile() {
+  const defSet = DEFAULTS.Asetukset.slice(1).map(([k, v]) => [k, num(v)]);
+  C = {
+    size: Object.fromEntries(table("Resurssit").map(r => [r.Resurssi, r.Koko || "Pieni"])),
+    cap: { Varasto:{ Pieni:200, Keski:64, Iso:32 }, ...Object.fromEntries(table("Kantaminen").map(r => [r["Väline"], { Pieni:num(r.Pieni), Keski:num(r.Keski), Iso:num(r.Iso) }])) },
+    spawn: table("Spawnaus"), recipes: [...table("PeliReseptit"), ...table("Lisäreseptit")], animals: table("Eläimet"), drops: table("Pudotukset"),
+    food: Object.fromEntries(table("Ruoka").map(r => [r.Ruoka, { food:num(r["Nälkä"]), water:num(r.Jano) }])),
+    set: { ...Object.fromEntries(defSet), ...Object.fromEntries(table("Asetukset").map(r => [r.Asetus, num(r.Arvo)])) }
+  };
+  // Rakennukset-taulukko: mitä missäkin rakennuksessa tehdään. Yleisnimet avataan tuotteiksi.
+  const wide = { "työkalut":["sahanterä","kirves","saha"], "esineet":[], "ruoka":Object.keys(C.food).filter(f => f.startsWith("Paistettu")).map(f => f.toLowerCase()), "säilytys":[] };
+  C.makes = Object.fromEntries(table("Rakennukset").map(r => [r.Rakennus, list(r.Tuotteet).flatMap(t => wide[t.toLowerCase()] || [t.toLowerCase()])]));
+}
+compile(); loadGame();
+const setting = (k, d) => C.set[k] > 0 ? C.set[k] : d;
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const $ = id => document.getElementById(id);
+let msgTimer;
+function say(t) { const m = $("msg"); m.textContent = t; m.style.display = "block";
+  clearTimeout(msgTimer); msgTimer = setTimeout(() => m.style.display = "none", 4000); }
+
+// ---------- Äänet (syntetisoitu, ei tiedostoja) ----------
+let ac = null, noiseBuf, soundOn = load("ääni", true);
+function audio() {
+  if (!soundOn) return null;
+  if (!ac) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return null;
+    try { ac = new A(); } catch { return null; }
+    noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random()*2 - 1; }
+  if (ac.state === "suspended") ac.resume().catch(() => {});
+  return ac;
+}
+function tone(f, len, type="triangle", vol=.15, at=0, to=f) { const a = audio(); if (!a) return; const t = a.currentTime + at, o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(to, t + len);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + len); o.connect(g).connect(a.destination); o.start(t); o.stop(t + len); }
+function noise(freq, len, vol=.2, at=0, q=1) { const a = audio(); if (!a) return; const t = a.currentTime + at, s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+  s.buffer = noiseBuf; f.type = "bandpass"; f.frequency.value = freq; f.Q.value = q; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + len);
+  s.connect(f).connect(g).connect(a.destination); s.start(t, Math.random()*.5); s.stop(t + len); }
+const SND = {
+  pick: () => { noise(1800, .08, .2); tone(420, .1, "triangle", .12, .03, 640); },
+  drop: () => { noise(300, .14, .4); },
+  chop: () => { noise(500, .12, .6, 0, 2); tone(140, .1, "square", .08, 0, 80); },
+  stone: () => { noise(3200, .06, .4, 0, 4); tone(900, .08, "square", .04, 0, 500); },
+  craft: () => { SND.chop(); [392, 494, 587].forEach((f, i) => tone(f, .22, "triangle", .13, .15 + i*.1)); },
+  goal: () => [392, 523, 659, 784].forEach((f, i) => tone(f, .35, "triangle", .13, i*.12)),
+  splash: () => { noise(900, .35, .35); noise(2400, .2, .15, .08); },
+  drink: () => [0, .16, .32].forEach(t => tone(260, .1, "sine", .2, t, 480)),
+  eat: () => [0, .14, .28].forEach(t => noise(1300, .07, .3, t, 2)),
+  animal: () => { tone(520, .12, "sawtooth", .05, 0, 380); tone(480, .18, "sawtooth", .05, .16, 300); },
+  fire: () => { for (let i = 0; i < 5; i++) noise(1500 + Math.random()*2500, .04, .12, Math.random()*.9, 3); },
+  no: () => tone(170, .16, "square", .05, 0, 120),
+  bird: () => { const f = 2200 + Math.random()*1200; for (let i = 0; i < 3 + Math.random()*3; i++) tone(f, .09, "sine", .025, i*.13, f*1.25); }
+};
+const deny = t => { SND.no(); say(t); };
+
+// ---------- Kantaminen ----------
+const used = (inv, cont) => Object.entries(inv).reduce((s, [item, n]) => {
+  if (!n) return s; const c = C.cap[cont]?.[C.size[item] || "Pieni"] || 0; return s + (c ? n / c : Infinity); }, 0);
+const fits = (inv, item, n, cont) => used({ ...inv, [item]:(inv[item] || 0) + n }, cont) <= 1.000001;
+const hasStuff = inv => Object.values(inv).some(n => n > 0);
+
+// ---------- Kartta ----------
+const EXAMPLE = [60.38334, 22.27888];
+let pos = null, target = null, map, me, areas = [], fetched = null, fetching = false, tab = "Alue", follow = true, tooFast = false, poorGps = 0, lastMove = 0;
+const R = 111320;
+const dist = (a, b) => Math.hypot((a[0]-b[0])*R, (a[1]-b[1])*R*Math.cos(a[0]*Math.PI/180));
+const offset = (p, north, east) => [p[0] + north/R, p[1] + east/(R*Math.cos(p[0]*Math.PI/180))];
+let mapCfg = Object.assign({ src:window.DEMO ? "paper" : "esri", esri:"", mml:"" }, window.DEMO ? {} : load("kartta", {}));
+const SOURCES = {
+  esri: { name:"Satelliitti (Esri)", max:18, credit:"Powered by Esri · Kuvat © Esri, Maxar, Earthstar Geographics",
+    url: () => mapCfg.esri ? `https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?token=${encodeURIComponent(mapCfg.esri)}`
+      : "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" },
+  mml: { name:"Ilmakuva (Maanmittauslaitos)", max:16, credit:"Ilmakuva © Maanmittauslaitos, CC BY 4.0",
+    url: () => `https://avoin-karttakuva.maanmittauslaitos.fi/avoin/wmts/1.0.0/ortokuva/default/WGS84_Pseudo-Mercator/{z}/{y}/{x}.jpg?api-key=${encodeURIComponent(mapCfg.mml)}` },
+  paper: { name:"Pergamenttikartta" }
+};
+let tiles = null, tileErrors = 0;
+function setSource(src) {
+  if (!SOURCES[src] || (src === "mml" && !mapCfg.mml)) src = "paper";
+  mapCfg.src = src; if (!window.DEMO) store("kartta", mapCfg);
+  tiles?.remove(); tiles = null; tileErrors = 0;
+  const s = SOURCES[src];
+  if (s.url && map) {
+    tiles = L.tileLayer(s.url(), { maxZoom:19, maxNativeZoom:s.max, attribution:s.credit }).addTo(map);
+    tiles.on("tileerror", () => { if (++tileErrors === 4) { say("Ilmakuva ei lataudu. Vaihdettiin pergamenttikarttaan."); setSource("paper"); } });
+    tiles.on("tileload", () => tileErrors = 0);
+  }
+  redraw(); render();
+}
+
+// Karttadata: OpenStreetMap OpenFreeMapin vektoriruutuina (ei API-avainta). Purkaja alla.
+function readTile(buf) {
+  const b = new Uint8Array(buf), dec = new TextDecoder();
+  const reader = (i, end) => ({ i, end,
+    v() { let r = 0, m = 1, c; do { c = b[this.i++]; r += (c & 127) * m; m *= 128; } while (c & 128); return r; },
+    next() { if (this.i >= this.end) return null; const t = this.v(), type = t & 7, f = Math.floor(t / 8);
+      if (type === 0) return { f, val:this.v() };
+      if (type === 2) { const n = this.v(), s = this.i; this.i += n; return { f, s, e:this.i }; }
+      this.i += type === 5 ? 4 : 8; return { f }; } });
+  const each = (s, e, fn) => { const r = reader(s, e); let x; while ((x = r.next())) fn(x); };
+  const packed = x => { const r = reader(x.s, x.e), o = []; while (r.i < r.end) o.push(r.v()); return o; };
+  const out = {};
+  each(0, b.length, l => { if (l.f !== 3) return;
+    let name = "", extent = 4096; const keys = [], vals = [], feats = [];
+    each(l.s, l.e, x => { if (x.f === 1) name = dec.decode(b.subarray(x.s, x.e)); else if (x.f === 2) feats.push(x); else if (x.f === 3) keys.push(dec.decode(b.subarray(x.s, x.e)));
+      else if (x.f === 4) { let v = null; each(x.s, x.e, y => { v = y.f === 1 ? dec.decode(b.subarray(y.s, y.e)) : y.val ?? null; }); vals.push(v); } else if (x.f === 5) extent = x.val; });
+    if (!["water","landcover","landuse","transportation","building"].includes(name)) return;
+    out[name] = { extent, feats:feats.map(q => { let tags = [], type = 0, g = [];
+      each(q.s, q.e, x => { if (x.f === 2) tags = packed(x); else if (x.f === 3) type = x.val; else if (x.f === 4) g = packed(x); });
+      const props = {}; for (let i = 0; i < tags.length; i += 2) props[keys[tags[i]]] = vals[tags[i+1]];
+      const parts = []; let x = 0, y = 0, cur = null; const zz = n => n % 2 ? -(n + 1) / 2 : n / 2;
+      for (let i = 0; i < g.length;) { const cmd = g[i] & 7; let n = g[i++] >> 3;
+        if (cmd === 7) { if (cur) cur.push(cur[0]); continue; }
+        while (n--) { x += zz(g[i++]); y += zz(g[i++]); if (cmd === 1) parts.push(cur = []); cur.push([x, y]); } }
+      return { type, props, parts }; }) }; });
+  return out;
+}
+const Z = 14, NT = 2 ** Z;
+const tileOf = p => [(p[1] + 180) / 360 * NT, (1 - Math.asinh(Math.tan(p[0]*Math.PI/180)) / Math.PI) / 2 * NT];
+const kind = (layer, p) => {
+  if (layer === "water") return { lake:"Järvi", pond:"Lampi", river:"Joki", ocean:"Meri" }[p.class] || "Muu vesi";
+  if (layer === "landcover") return { wood:"Metsä", farmland:"Pelto", rock:"Kallio" }[p.class] || null;
+  if (layer === "landuse") return ["residential","school","kindergarten","college","university","hospital","cemetery","military","industrial","commercial","retail","railway","quarry"].includes(p.class) ? "Piha" : null;
+  if (layer === "building") return "Rakennus";
+  if (layer === "transportation") return ["rail","transit"].includes(p.class) ? "Rata" : ["ferry","pier","aerialway"].includes(p.class) || p.subclass === "platform" || p.subclass === "steps" ? null : ["path","track"].includes(p.class) ? "Polku" : "Tie";
+  return null;
+};
+const WATER = ["Järvi","Lampi","Joki","Meri","Muu vesi"];
+function tileAreas(buf, tx, ty) {
+  const raw = readTile(buf), out = [];
+  for (const [layer, { extent, feats }] of Object.entries(raw)) for (const f of feats) {
+    const k = kind(layer, f.props), line = f.type === 2; if (!k || f.type === 1 || (line !== ["Tie","Polku","Rata"].includes(k))) continue;
+    const g = f.parts.filter(r => r.length > 1).map(r => r.map(([x, y]) => { const n = Math.PI * (1 - 2 * (ty + y/extent) / NT); return [Math.atan(Math.sinh(n)) * 180/Math.PI, (tx + x/extent) / NT * 360 - 180]; }));
+    if (!g.length) continue;
+    let s = 0; if (!line) for (const r of f.parts) for (let i = 0; i < r.length - 1; i++) s += r[i][0]*r[i+1][1] - r[i+1][0]*r[i][1];
+    const m = 40075016.7 / NT * Math.cos(g[0][0][0]*Math.PI/180) / extent;
+    const lat = g.flat().map(q => q[0]), lon = g.flat().map(q => q[1]);
+    // Karttaruudun reunaviivat eivät ole oikeaa rantaa, joten niitä ei piirretä
+    const side = q => (q[0] <= 0 ? 1 : 0) | (q[0] >= extent ? 2 : 0) | (q[1] <= 0 ? 4 : 0) | (q[1] >= extent ? 8 : 0);
+    const seam = f.parts.filter(r => r.length > 1).map(r => r.map((q, i) => i > 0 && !!(side(q) & side(r[i-1]))));
+    out.push({ k, g, line, seam, ha:Math.abs(s)/2*m*m/10000, cut:f.parts.flat().some(q => q[0] <= 0 || q[1] <= 0 || q[0] >= extent || q[1] >= extent),
+      box:[Math.min(...lat), Math.min(...lon), Math.max(...lat), Math.max(...lon)] });
+  }
+  return out;
+}
+const tileCache = new Map(); let tileUrl = null, retryAt = 0, fails = 0;
+async function getTile(x, y) {
+  const key = x + "/" + y; if (tileCache.has(key)) return tileCache.get(key);
+  let a = [];
+  if (window.DEMO) { const t = DEMO.tiles[key]; if (t) a = tileAreas(Uint8Array.from(atob(t), c => c.charCodeAt(0)), x, y); }
+  else {
+    if (!tileUrl) { const j = await fetch("https://tiles.openfreemap.org/planet"); if (!j.ok) throw new Error(j.status); tileUrl = (await j.json()).tiles[0]; }
+    const r = await fetch(tileUrl.replace("{z}", Z).replace("{x}", x).replace("{y}", y));
+    if (r.status !== 404 && r.status !== 204) { if (!r.ok) { tileUrl = null; throw new Error(r.status); } a = tileAreas(await r.arrayBuffer(), x, y); }
+  }
+  tileCache.set(key, a); return a;
+}
+let loadedKeys = "";
+async function fetchAreas(p) {
+  if (fetching || Date.now() < retryAt || (fetched && dist(p, fetched) < 60)) return;
+  const want = new Set(); for (const [n, e] of [[-300,-300],[-300,300],[300,-300],[300,300]]) want.add(tileOf(offset(p, n, e)).map(Math.floor).join("/"));
+  const keys = [...want].sort().join(" "); if (keys === loadedKeys) { fetched = p; return; }
+  fetching = true;
+  try {
+    const got = await Promise.all([...want].map(k => getTile(...k.split("/").map(Number))));
+    areas = got.flat().map(a => ({ ...a }));
+    // Ruudun reunaan leikatun alueen osat lasketaan yhteen, jotta iso metsä ei näytä pieneltä
+    const sum = {}; for (const a of areas) if (a.cut) sum[a.k] = (sum[a.k] || 0) + a.ha; for (const a of areas) if (a.cut) a.ha = sum[a.k];
+    loadedKeys = keys; fetched = p; fails = 0;
+    while (tileCache.size > 24) tileCache.delete(tileCache.keys().next().value);
+    buildPaper(p); redraw(); render();
+  } catch { fails++; retryAt = Date.now() + Math.min(60, 5 * 2 ** fails) * 1000; say("Karttadatan haku epäonnistui. Yritetään hetken päästä uudelleen."); render(); }
+  fetching = false;
+}
+function insideRings(p, g) { let c = false;
+  for (const r of g) for (let i = 0, j = r.length - 1; i < r.length; j = i++)
+    if ((r[i][0] > p[0]) !== (r[j][0] > p[0]) && p[1] < (r[j][1]-r[i][1])*(p[0]-r[i][0])/(r[j][0]-r[i][0]) + r[i][1]) c = !c;
+  return c; }
+function lineDist(p, g) { const k = R*Math.cos(p[0]*Math.PI/180); let best = Infinity;
+  for (const r of g) for (let i = 0; i < r.length - 1; i++) { const ax = (r[i][1]-p[1])*k, ay = (r[i][0]-p[0])*R, dx = (r[i+1][1]-r[i][1])*k, dy = (r[i+1][0]-r[i][0])*R;
+    const t = Math.max(0, Math.min(1, -(ax*dx + ay*dy) / (dx*dx + dy*dy || 1)));
+    best = Math.min(best, Math.hypot(ax+t*dx, ay+t*dy)); }
+  return best; }
+const within = (p, a, m) => { const e = m/R, f = e/Math.cos(p[0]*Math.PI/180), b = a.box;
+  if (p[0] < b[0]-e || p[0] > b[2]+e || p[1] < b[1]-f || p[1] > b[3]+f) return false;
+  return (!a.line && insideRings(p, a.g)) || (m > 0 && lineDist(p, a.g) <= m); };
+// Mitä alueita tässä on: vedet, pellot ja tiet huomataan myös rannalta / vierestä
+const REACH = { "Tie":15, "Polku":12, "Rata":0, "Rakennus":0, "Piha":0, "Metsä":0, "Kallio":0, "Pelto":30, "Meri":40 };
+function typesAt(p) { const found = {}; for (const a of areas) if (within(p, a, REACH[a.k] ?? 30)) found[a.k] = Math.max(found[a.k] || 0, a.ha); return found; }
+// Paikat, joihin peli ei koskaan synnytä eläimiä, löytöjä tai merkkejä
+function danger(p) { for (const a of areas) {
+  const m = a.k === "Tie" ? 12 : a.k === "Rata" ? 30 : a.k === "Rakennus" ? 25 : a.k === "Piha" || WATER.includes(a.k) ? 0 : -1;
+  if (m >= 0 && within(p, a, m)) return a.k; } return ""; }
+const onRoad = p => areas.some(a => (a.k === "Tie" || a.k === "Polku") && within(p, a, 15));
+
+// ---------- Piirretty kartta ja hämärä avaamattomien ruutujen päällä ----------
+let paper = null, ref = null;
+const REF = 18;
+const TREES = [], ROCKS = [];
+function buildPaper(p) {
+  if (!map) return; ref = map.project(p, REF);
+  const xy = q => { const v = map.project(q, REF); return [v.x - ref.x, v.y - ref.y]; };
+  paper = areas.map(a => { const d = new Path2D(); for (const r of a.g) r.forEach((q, i) => d[i ? "lineTo" : "moveTo"](...xy(q))); const e = WATER.includes(a.k) ? new Path2D() : null; if (e) a.g.forEach((r, j) => r.forEach((q, i) => e[i && !a.seam[j][i] ? "lineTo" : "moveTo"](...xy(q)))); return { k:a.k, d, e }; });
+  // Puut ja kivet: sama paikka joka kerta, koska arvonta lasketaan sijainnista
+  TREES.length = ROCKS.length = 0; const step = 13/R, sx = step/Math.cos(p[0]*Math.PI/180);
+  const wood = areas.filter(a => a.k === "Metsä"), rockA = areas.filter(a => a.k === "Kallio");
+  const y0 = Math.floor(p[0]/step), x0 = Math.floor(p[1]/sx);
+  for (let y = y0+45; y > y0-45; y--) for (let x = x0-45; x < x0+45; x++) {
+    const h = Math.abs(Math.sin(x*12.9898 + y*78.233)*43758.5453) % 1, h2 = (h*97) % 1, q = [(y + h2*.8)*step, (x + h*.8)*sx];
+    if (rockA.some(a => within(q, a, 0))) { if (h < .5) ROCKS.push([...xy(q), h]); }
+    else if (h < .8 && wood.some(a => within(q, a, 0)) && !danger(q)) TREES.push([...xy(q), h]);
+  }
+}
+const PAINT = { "Metsä":"#a9b26a", "Pelto":"#dcb765", "Kallio":"#b9b1a0", "Piha":"#d8b9a0", "Järvi":"#7fb0bd", "Lampi":"#7fb0bd", "Joki":"#7fb0bd", "Muu vesi":"#7fb0bd", "Meri":"#6fa3b5", "Rakennus":"#8a4a2c" };
+let cv, ctx, queued = false, treePic;
+function redraw() { if (!queued && map) { queued = true; requestAnimationFrame(() => { queued = false; paint(); }); } }
+function paint() {
+  const size = map.getSize(), dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (cv.width !== size.x*dpr || cv.height !== size.y*dpr) { cv.width = size.x*dpr; cv.height = size.y*dpr; cv.style.width = size.x + "px"; cv.style.height = size.y + "px"; }
+  L.DomUtil.setPosition(cv, map.containerPointToLayerPoint([0, 0])); cv.style.visibility = "";
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, size.x, size.y);
+  const z = map.getZoom(), k = 2 ** (z - REF), tl = map.getPixelBounds().min;
+  if (mapCfg.src === "paper") {
+    ctx.fillStyle = "#e6d3a1"; ctx.fillRect(0, 0, size.x, size.y);
+    if (paper && z > 12) {
+      const ox = ref.x*k - tl.x, oy = ref.y*k - tl.y, mpp = 156543 * Math.cos(map.getCenter().lat*Math.PI/180) / 2**REF;
+      ctx.save(); ctx.translate(ox, oy); ctx.scale(k, k); ctx.lineJoin = ctx.lineCap = "round";
+      for (const layer of [["Metsä"],["Pelto"],["Kallio"],["Piha"],WATER]) for (const a of paper) if (layer.includes(a.k)) {
+        ctx.fillStyle = PAINT[a.k]; ctx.fill(a.d, "evenodd");
+        if (a.k === "Pelto") { ctx.save(); ctx.clip(a.d, "evenodd"); ctx.strokeStyle = "#c39a4688"; ctx.lineWidth = 2/mpp; ctx.beginPath();
+          const w = size.x/k, h = size.y/k, gap = 7/mpp, X = -ox/k, Y = -oy/k; for (let c = Math.floor((X - Y - h)/gap)*gap; c < X - Y + w; c += gap) { ctx.moveTo(c + Y, Y); ctx.lineTo(c + Y + h, Y + h); } ctx.stroke(); ctx.restore(); }
+        if (WATER.includes(a.k)) { ctx.strokeStyle = "#3f7486"; ctx.lineWidth = 2/mpp; ctx.stroke(a.e); }
+      }
+      for (const pass of [0, 1]) for (const a of paper) if (["Tie","Polku","Rata"].includes(a.k)) {
+        const w = a.k === "Tie" ? 7 : 2.5; if (!pass && a.k !== "Tie") continue;
+        ctx.strokeStyle = a.k === "Tie" ? (pass ? "#f3e6c0" : "#6b4a26") : a.k === "Rata" ? "#3a3a3a" : "#8b6235"; ctx.lineWidth = (pass ? w : w + 3)/mpp;
+        ctx.setLineDash(a.k === "Tie" ? [] : [5/mpp, 5/mpp]); ctx.stroke(a.d); }
+      ctx.setLineDash([]); for (const a of paper) if (a.k === "Rakennus") { ctx.fillStyle = PAINT[a.k]; ctx.fill(a.d, "evenodd"); ctx.strokeStyle = "#2b1b0e"; ctx.lineWidth = 1/mpp; ctx.stroke(a.d); }
+      ctx.restore();
+      if (z >= 16) { treePic ||= stamps();
+        const put = (l, pic, m) => { const s = m/mpp*k; for (const [x, y, h] of l) { const px = x*k + ox, py = y*k + oy; if (px < -s || py < -s || px > size.x + s || py > size.y + s) continue; const q = s*(.75 + h*.5); ctx.drawImage(pic[h*7 % 1 < .7 ? 0 : 1], px - q/2, py - q, q, q); } };
+        put(ROCKS, treePic.rock, 9); put(TREES, treePic.tree, 13); }
+    }
+  }
+  if (!pos || z < 15) return;
+  ctx.beginPath(); ctx.rect(0, 0, size.x, size.y); const holes = [];
+  for (const id in S.opened) { const b = cellBounds(id), a = map.latLngToContainerPoint(b[0]), c = map.latLngToContainerPoint(b[1]);
+    if (c.x < 0 || a.x > size.x || a.y < 0 || c.y > size.y) continue; holes.push([a.x, c.y, c.x - a.x, a.y - c.y]); }
+  for (const h of holes) ctx.rect(...h);
+  ctx.fillStyle = "rgba(38,24,10,.40)"; ctx.fill("evenodd");
+  ctx.strokeStyle = "#f2c85b99"; ctx.lineWidth = 1.5; for (const h of holes) ctx.strokeRect(...h);
+}
+function stamps() {
+  const make = fn => { const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"); x.lineWidth = 2.5; x.strokeStyle = "#2b1b0e"; x.lineJoin = "round"; fn(x); return c; };
+  const shape = (x, col, pts) => { x.beginPath(); pts.forEach((q, i) => x[i ? "lineTo" : "moveTo"](...q)); x.closePath(); x.fillStyle = col; x.fill(); x.stroke(); };
+  return { tree:[ make(x => { shape(x, "#6b4423", [[28,48],[36,48],[36,62],[28,62]]); shape(x, "#3f6b38", [[32,4],[48,28],[41,28],[54,50],[10,50],[23,28],[16,28]]); }),
+      make(x => { shape(x, "#d9d2bd", [[29,40],[35,40],[35,62],[29,62]]); x.beginPath(); x.ellipse(32, 26, 17, 21, 0, 0, 7); x.fillStyle = "#7f9a43"; x.fill(); x.stroke(); }) ],
+    rock:[0,1].map(i => make(x => shape(x, i ? "#a39c8e" : "#8f8a80", [[8,58],[14,40],[30,30],[48,36],[58,56]]))) };
+}
+if (window.L) {
+  map = L.map("map", { zoomControl:false, attributionControl:true }).setView([61.5, 24.5], 6); map.attributionControl.setPrefix('<a target="_blank" rel="noopener" href="https://leafletjs.com">Leaflet</a>');
+  map.attributionControl.addAttribution('Alueet: <a target="_blank" rel="noopener" href="https://openfreemap.org">OpenFreeMap</a> © <a target="_blank" rel="noopener" href="https://www.openmaptiles.org/">OpenMapTiles</a> · <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>');
+  cv = L.DomUtil.create("canvas", "leaflet-zoom-hide", map.getPane("overlayPane")); ctx = cv.getContext("2d");
+  map.on("move zoomend resize viewreset moveend", redraw); map.on("dragstart", () => { follow = false; fabs(); });
+  map.on("click", e => { if (!testMode || !pos) return; target = [e.latlng.lat, e.latlng.lng]; });
+}
+// ---------- Ruudut ja uusiutuminen ----------
+function period() { const d = new Date(Date.now() - (C.set["Uusiutumistunti"] ?? 3) * 3600000); return d.toDateString(); }
+function cellOf(p) { const s = setting("Ruudun koko m", 50), dy = s/R, y = Math.floor(p[0]/dy);
+  const dx = s/(R*Math.cos(y*dy*Math.PI/180)), x = Math.floor(p[1]/dx);
+  return { id:`${s}:${y}:${x}` }; }
+function cellBounds(id) { const [s, y, x] = id.split(":").map(Number), dy = s/R, dx = s/(R*Math.cos(y*dy*Math.PI/180)); return [[y*dy, x*dx], [(y+1)*dy, (x+1)*dx]]; }
+const pickOne = l => l[Math.floor(Math.random()*l.length)];
+const matches = (want, k) => want.includes(k.toLowerCase()) || (k === "Joki" && want.includes("järvi"));
+function openCell() {
+  if (!fetched || dist(pos, fetched) > 200 || tooFast) return;
+  const cell = cellOf(pos), now = period(); let gone = false;
+  for (const id in S.opened) if (S.opened[id].day !== now) { delete S.opened[id]; gone = true; }
+  if (gone) redraw();
+  if (S.opened[cell.id] || WATER.includes(danger(pos))) return;
+  // Löydöt arvotaan turvallisiin pisteisiin: ei teille, vesille, pihoille eikä rakennusten viereen
+  const [a, b] = cellBounds(cell.id), spots = [];
+  for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) { const p = [a[0] + (b[0]-a[0])*(i + .2 + Math.random()*.6)/5, a[1] + (b[1]-a[1])*(j + .2 + Math.random()*.6)/5];
+    if (!danger(p)) spots.push({ p, t:typesAt(p), field:areas.some(x => x.k === "Pelto" && within(p, x, 0)) }); }
+  const types = typesAt(pos); for (const s of spots) for (const [k, ha] of Object.entries(s.t)) types[k] = Math.max(types[k] || 0, ha);
+  const items = [], big = setting("Iso alue hehtaaria", 5);
+  for (const s of C.spawn) {
+    const want = list(s.Alue).map(x => x.toLowerCase());
+    const ok = spots.filter(q => Object.keys(q.t).some(k => matches(want, k))); if (!ok.length) continue;
+    const isBig = Object.entries(types).some(([k, ha]) => matches(want, k) && ha >= big);
+    if (Math.random() < num(isBig ? s["Iso alue"] : s.Perus)) items.push({ i:s.Esine, p:pickOne(ok).p });
+  }
+  S.opened[cell.id] = { day:now, items, types:Object.keys(types).filter(k => !["Rakennus","Rata","Muu vesi"].includes(k)) };
+  const field = spots.filter(q => q.field && dist(q.p, pos) > 15), here = C.animals.filter(x => matches([String(x.Alue).toLowerCase()], "Pelto") ? field.length : false);
+  if (here.length && Math.random() < (C.set["Eläimen mahdollisuus"] ?? 0.2)) { const x = pickOne(here); for (let i = 0; i < setting("Eläinlauman koko", 1); i++) spawnAnimal(x, pickOne(field).p); }
+  if (items.length) { say("Löysit: " + [...new Set(items.map(x => x.i))].join(", ")); SND.bird(); }
+  save(); redraw(); render();
+}
+// Keräysmatkan päässä olevat löydöt. Niitä ei tarvitse hakea tien yli tai pellon keskeltä.
+function nearItems() { if (!pos) return []; const r = setting("Keräysetäisyys m", 40), o = [];
+  for (const id in S.opened) S.opened[id].items.forEach(x => { const d = dist(pos, x.p); if (d <= r) o.push({ id, x, d }); });
+  return o.sort((a, b) => a.d - b.d); }
+
+// ---------- Merkit kartalla ----------
+const marks = new Map();
+function setMark(key, name, p, size, cls="", click=null) {
+  const old = marks.get(key), sig = name + cls;
+  if (old) { old.seen = true; if (old.p !== p) { old.m.setLatLng(p); old.p = p; } if (old.sig === sig) return;
+    old.sig = sig; if (old.name !== name) { old.m.setIcon(sprite(name, size)); old.name = name; } const el = old.m.getElement(); if (el) { el.classList.remove("near","far","fire","new"); if (cls) el.classList.add(...cls.split(" ")); } return; }
+  const m = L.marker(p, { icon:sprite(name, size), title:name, keyboard:false }).addTo(map); m.getElement()?.classList.add("new", ...cls.split(" ").filter(Boolean));
+  if (click) m.on("click", click); marks.set(key, { m, p, sig, name, seen:true });
+}
+function syncMarks() {
+  if (!map || !pos) return; for (const v of marks.values()) v.seen = false;
+  const r = setting("Keräysetäisyys m", 40);
+  for (const id in S.opened) S.opened[id].items.forEach(x => { const d = dist(pos, x.p); if (d < 400) setMark("i" + x.p, x.i, x.p, 38, d <= r ? "near" : "far", () => { if (dist(pos, x.p) <= r) take(x.i, x); else say("Liian kaukana. Mene lähemmäs."); }); });
+  for (const b of S.built) { const lit = b.name === "Nuotio" && b.until > Date.now(); setMark("b" + b.p + b.name, b.name === "Nuotio" && !lit ? "Sammunut nuotio" : b.name, b.p, b.name === "Nuotio" || b.name === "Työpöytä" || b.name === "Arkku" ? 44 : 62, lit ? "fire" : ""); }
+  for (const x of S.piles) setMark("p" + x.p, Object.keys(x.inv)[0] || "Kori", x.p, 30);
+  for (const c of S.crops) setMark("c" + c.p, c.day === period() ? "Taimi" : c.item, c.p, 34, c.day === period() ? "" : "near");
+  if (S.cart?.p) setMark("cart", "Kärry", S.cart.held ? offset(pos, -3, 5) : S.cart.p, 48);
+  for (const [k, v] of marks) if (!v.seen) { v.m.remove(); marks.delete(k); }
+}
+function fly(name, from) {   // löytö lentää kartalta paneeliin
+  if (!map || matchMedia("(prefers-reduced-motion:reduce)").matches) return;
+  const box = $("map").getBoundingClientRect(), a = map.latLngToContainerPoint(from), e = document.createElement("div");
+  e.className = "fly"; e.innerHTML = icon(name, 44); e.style.left = box.left + a.x - 22 + "px"; e.style.top = box.top + a.y - 22 + "px"; document.body.append(e);
+  const goal = document.querySelector("nav").getBoundingClientRect();
+  requestAnimationFrame(() => requestAnimationFrame(() => { e.style.transform = `translate(${goal.left + goal.width*.38 - box.left - a.x}px,${goal.top - box.top - a.y}px) scale(.5)`; e.style.opacity = ".2"; }));
+  setTimeout(() => e.remove(), 650);
+}
+
+// ---------- Eläimet ----------
+let animals = [];
+function spawnAnimal(a, p) {
+  if (danger(p)) return;
+  const m = map && L.marker(p, { icon:sprite(a["Eläin"], 48), title:a["Eläin"], keyboard:false }).addTo(map); m?.getElement()?.classList.add("new");
+  animals.push({ name:a["Eläin"], speed:num(a["Pakonopeus km/h"]), p, home:p, dir:Math.random()*2*Math.PI, m });
+  if (animals.length > 6) animals.shift().m?.remove();
+  SND.animal(); say(a["Eläin"] + " ilmestyi lähelle!");
+}
+function tickAnimals(dt) {
+  if (!pos || tooFast) return;
+  animals = animals.filter(a => {
+    const d = dist(pos, a.p);
+    if (d <= setting("Kiinniottoetäisyys m", 10)) { catchAnimal(a); a.m?.remove(); return false; }
+    if (d > 500) { a.m?.remove(); return false; }
+    let v = 1 / 3.6; const flee = d < 45;
+    if (flee) { v = a.speed / 3.6; a.dir = Math.atan2((a.p[1]-pos[1])*Math.cos(pos[0]*Math.PI/180), a.p[0]-pos[0]) + (Math.random()-.5); }
+    else if (dist(a.p, a.home) > 40) a.dir = Math.atan2((a.home[1]-a.p[1])*Math.cos(a.p[0]*Math.PI/180), a.home[0]-a.p[0]);
+    else a.dir += (Math.random()-.5)*.6;
+    // Eläin ei juokse tielle, veteen eikä pihaan, joten se ei houkuttele pelaajaakaan sinne
+    let moved = false;
+    for (const turn of [0, .6, -.6, 1.2, -1.2, 2, -2, 3.1]) { const p = offset(a.p, Math.cos(a.dir+turn)*v*dt, Math.sin(a.dir+turn)*v*dt), look = offset(a.p, Math.cos(a.dir+turn)*6, Math.sin(a.dir+turn)*6);
+      if (!danger(p) && !danger(look)) { a.p = p; a.dir += turn; moved = true; break; } }
+    const el = a.m?.getElement(); if (el) { el.classList.remove("new"); el.classList.toggle("run", flee && moved); el.firstChild.style.scale = Math.sin(a.dir) < 0 ? "-1 1" : "1 1"; }
+    a.m?.setLatLng(a.p); return true;
+  });
+}
+function catchAnimal(a) {
+  const loot = {};
+  for (const d of C.drops.filter(d => d["Eläin"] === a.name)) {
+    if (Math.random() >= num(d.Putoaa)) continue;
+    let r = Math.random(), n = 1;
+    for (const k of [1,2,3]) { r -= num(d[k + " kpl"]); if (r < 0) { n = k; break; } }
+    const item = d.Esine === "Luut" ? "Märät luut" : d.Esine;
+    loot[item] = (loot[item] || 0) + n;
+  }
+  S.made[a.name] = (S.made[a.name] || 0) + 1;
+  if (hasStuff(loot)) S.piles.push({ p:a.p.slice(), inv:loot });
+  SND.goal(); save(); render();
+  say(hasStuff(loot) ? `Sait kiinni: ${a.name}. Saalis on kasassa vieressäsi: ${Object.entries(loot).map(([i, n]) => `${n} ${i}`).join(", ")}.` : `Sait kiinni: ${a.name}, mutta saalista ei jäänyt.`);
+}
+
+// ---------- Toiminnot ----------
+const REACH_M = 30;
+const nearPiles = () => pos ? S.piles.filter(x => dist(pos, x.p) <= REACH_M) : [];
+const nearStores = () => pos ? S.built.filter(b => b.inv && dist(pos, b.p) <= REACH_M) : [];
+const sources = () => [S.inv, ...nearPiles().map(x => x.inv), ...nearStores().map(x => x.inv)];
+const stock = () => { const t = {}; for (const inv of sources()) for (const [i, n] of Object.entries(inv)) t[i] = (t[i] || 0) + n; return t; };
+const lit = b => b.name !== "Nuotio" || b.until > Date.now();
+const nearBuilt = name => pos && S.built.some(b => b.name === name && lit(b) && dist(pos, b.p) <= REACH_M);
+const has = name => S.tools.includes(name) || nearBuilt(name);
+const cleanPiles = () => { S.piles = S.piles.filter(x => hasStuff(x.inv)); };
+const tired = () => S.food <= 0 || S.water <= 0;
+const HARD = ["Kivi","Rauta","Kulta","Timantit","Kuivat luut"], CHOP = ["Puu","Tukki"];
+let busy = false;
+function canCarry(item, n) {
+  if (S.cart?.held && S.cart.chest) return "Kärryssä on arkku. Laske se ensin.";
+  if (!fits(S.inv, item, n, S.carry)) return `${S.carry}: ei mahdu.`;
+  return "";
+}
+const toPile = (item, n) => { let pile = nearPiles()[0]; if (!pile) S.piles.push(pile = { p:pos.slice(), inv:{} }); pile.inv[item] = (pile.inv[item] || 0) + n; };
+function useKnife() {
+  S.dur.Puukko = (S.dur.Puukko || 1) - 1;
+  if (S.dur.Puukko <= 0) { S.tools = S.tools.filter(t => t !== "Puukko"); delete S.dur.Puukko; setTimeout(() => deny("Puukko katkesi. Tee uusi luusta."), 600); }
+}
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function take(item, exact) {
+  if (busy || !pos) return; const f = nearItems().find(o => exact ? o.x === exact : o.x.i === item); if (!f) return;
+  const tool = C.spawn.find(s => s.Esine === item)?.["Työkalu"];
+  if (tool && !has(tool)) return deny("Tarvitset työkalun: " + tool);
+  const no = canCarry(item, 1); if (no) return deny(no + " Laske tavaroita maahan tai tee parempi kantoväline.");
+  const work = HARD.includes(item) || CHOP.includes(item);
+  if (work && tired()) return deny("Olet liian nälkäinen tai janoinen raskaaseen työhön. Syö ja juo ensin.");
+  if (item === "Kala") return startFishing(f);
+  if (work) { busy = true; render(); const el = marks.get("i" + f.x.p)?.m.getElement(); el?.classList.add("hit");
+    for (let i = 0; i < 4; i++) { SND[CHOP.includes(item) ? "chop" : "stone"](); await wait(380); } el?.classList.remove("hit"); busy = false; }
+  if (tool === "Puukko") useKnife();
+  gain(f);
+}
+function gain(f) {
+  const items = S.opened[f.id]?.items, k = items ? items.indexOf(f.x) : -1; if (k < 0) return render();
+  items.splice(k, 1); S.inv[f.x.i] = (S.inv[f.x.i] || 0) + 1; S.made["+" + f.x.i] = 1; fly(f.x.i, f.x.p); SND.pick(); save(); render();
+}
+function moveMax(from, item, to, cont) { let n = 0; while (from[item] > 0 && fits(to, item, 1, cont)) { from[item]--; to[item] = (to[item] || 0) + 1; n++; } if (!from[item]) delete from[item]; return n; }
+function drop(item) { if (!pos || !S.inv[item]) return; const n = S.inv[item]; delete S.inv[item]; toPile(item, n); SND.drop(); save(); render(); }
+function pick(item) {
+  const pile = nearPiles().find(x => x.inv[item] > 0); if (!pile) return;
+  const no = canCarry(item, 1); if (no) return deny(no);
+  moveMax(pile.inv, item, S.inv, S.carry); cleanPiles(); SND.pick(); save(); render();
+}
+function stash(item) { const b = nearStores().find(b => fits(b.inv, item, 1, b.name)); if (!b) return deny("Säilytyspaikka on täynnä."); moveMax(S.inv, item, b.inv, b.name); SND.drop(); save(); render(); }
+function stashAll() { for (const item of Object.keys(S.inv)) for (const b of nearStores()) if (S.inv[item]) moveMax(S.inv, item, b.inv, b.name);
+  for (const x of nearPiles()) for (const item of Object.keys(x.inv)) for (const b of nearStores()) if (x.inv[item]) moveMax(x.inv, item, b.inv, b.name);
+  cleanPiles(); SND.drop(); save(); render(); }
+function unstash(item) { const b = nearStores().find(b => b.inv[item] > 0); if (!b) return; const no = canCarry(item, 1); if (no) return deny(no); moveMax(b.inv, item, S.inv, S.carry); SND.pick(); save(); render(); }
+
+// ---------- Ruoka, juoma, nuotio, pelto ----------
+function consume(item, n=1) { for (const inv of sources()) { const t = Math.min(n, inv[item] || 0); if (t) { inv[item] -= t; n -= t; if (!inv[item]) delete inv[item]; } } cleanPiles(); }
+function eat(item) { const f = C.food[item]; if (!f || !stock()[item]) return; consume(item); S.food = Math.min(100, S.food + f.food); S.water = Math.min(100, S.water + f.water); SND[f.food ? "eat" : "drink"](); say(`${item}: nälkä ja jano helpottavat.`); save(); render(); }
+const freshWater = () => pos && ["Järvi","Lampi","Joki"].some(k => k in typesAt(pos));
+function drink() { if (!freshWater()) return; S.water = 100; SND.drink(); say("Joit vatsasi täyteen. (Oikeaa järvivettä ei pidä juoda keittämättä.)"); save(); render(); }
+const FUEL = { "Tikku":"Tikku palaa min", "Risut":"Risut palaa min", "Keppi":"Keppi palaa min" };
+const nearFire = () => pos && S.built.filter(b => b.name === "Nuotio" && dist(pos, b.p) <= REACH_M).sort((a, b) => b.until - a.until)[0];
+function fuel(item) { const b = nearFire(); if (!b || !stock()[item]) return; consume(item); const min = setting(FUEL[item], 1);
+  if (b.until > Date.now()) b.until += min*60000; else b.fuel = (b.fuel || 0) + min; SND.fire(); save(); render(); }
+function light() { const b = nearFire(); if (!b || b.until > Date.now()) return; if (!b.fuel) return deny("Lisää ensin polttopuuta."); if (!stock().Rasva) return deny("Sytytys vaatii rasvaa.");
+  consume("Rasva"); b.until = Date.now() + b.fuel*60000; b.fuel = 0; SND.fire(); say("Nuotio syttyi."); save(); render(); }
+const CROPS = ["Peruna","Vilja","Puuvilla"];
+function plant(item) {
+  if (!pos || !stock()[item]) return; if (tired()) return deny("Olet liian nälkäinen tai janoinen. Syö ja juo ensin.");
+  const id = cellOf(pos).id; if (S.crops.filter(c => cellOf(c.p).id === id || dist(c.p, pos) < 40).length >= setting("Istutuksia ruudussa", 5)) return deny("Tässä kohdassa ei ole enää tilaa.");
+  let spot = null; for (let i = 0; i < 60 && !spot; i++) { const q = offset(pos, (Math.random()-.5)*60, (Math.random()-.5)*60); if (dist(q, pos) <= 30 && !danger(q) && areas.some(a => a.k === "Pelto" && within(q, a, 0))) spot = q; }
+  if (!spot) return deny("Pelto on liian kaukana."); consume(item); S.crops.push({ item, p:spot, day:period() }); S.made.Istutus = 1; SND.drop(); say(`${item} istutettu. Sato valmistuu seuraavan uusiutumisen jälkeen.`); save(); render();
+}
+const ripe = () => pos ? S.crops.filter(c => c.day !== period() && dist(c.p, pos) <= setting("Keräysetäisyys m", 40)) : [];
+function harvest() { const l = ripe(); if (!l.length) return; for (const c of l) toPile(c.item, setting("Sato istutuksesta", 4)); S.crops = S.crops.filter(c => !l.includes(c)); SND.goal(); say("Sato korjattu kasaan."); save(); render(); }
+
+// ---------- Kalastus ----------
+let fishing = null;
+function startFishing(f) {
+  fishing = { f, state:"wait" }; $("fish").classList.add("open"); $("float").className = ""; $("fishBtn").className = ""; $("fishBtn").textContent = "Vedä!";
+  $("fishText").textContent = "Koho on vedessä. Odota, että se painuu, ja vedä heti."; SND.splash();
+  fishing.t = setTimeout(() => { fishing.state = "bite"; $("float").className = $("fishBtn").className = "bite"; $("fishText").textContent = "Nyt nykii!"; SND.splash(); navigator.vibrate?.(150);
+    fishing.t = setTimeout(() => fishEnd("Kala ehti irti. Se on yhä täällä, joten yritä uudelleen."), 1300); }, 1500 + Math.random()*3500);
+}
+function fishEnd(text) { if (!fishing) return; clearTimeout(fishing.t); fishing = null; $("fish").classList.remove("open"); if (text) say(text); render(); }
+$("fishBtn").onclick = () => { if (!fishing) return; const f = fishing.f; if (fishing.state !== "bite") return fishEnd("Vedit liian aikaisin. Yritä uudelleen."); fishEnd("Sait kalan!"); gain(f); };
+$("fishStop").onclick = () => fishEnd();
+
+// ---------- Kärry (vain tiellä) ----------
+const cartNear = () => S.cart && !S.cart.held && S.cart.p && pos && dist(pos, S.cart.p) <= REACH_M;
+function grabCart() {
+  if (!cartNear()) return; if (!onRoad(pos)) return deny("Kärry kulkee vain tiellä. Mene tielle tai polulle.");
+  if (S.cart.chest && hasStuff(S.inv)) return deny("Kärryssä on arkku. Laske kantamuksesi ensin maahan.");
+  const inv = { ...S.cart.inv }; for (const [i, n] of Object.entries(S.inv)) inv[i] = (inv[i] || 0) + n;
+  if (used(inv, "Kärry") > 1.000001) return deny("Kantamuksesi eivät sovi kärryyn. Laske ne ensin maahan (pieniä ei voi kuljettaa).");
+  S.cart.back = S.carry; S.cart.inv = {}; S.inv = inv; S.carry = "Kärry"; S.cart.held = true; offRoad = 0; SND.drop(); save(); render();
+}
+function parkCart(text) { if (!S.cart?.held) return; S.cart.held = false; S.cart.inv = S.inv; S.inv = {}; S.carry = S.owned.includes(S.cart.back) ? S.cart.back : "Kädet"; SND.drop(); if (text) say(text); save(); render(); }
+let offRoad = 0;
+function tickCart() {
+  if (!S.cart) return; if (!S.cart.p) S.cart.p = pos.slice(); if (!S.cart.held || !fetched) return;
+  if (onRoad(pos)) { offRoad = 0; S.cart.p = pos.slice(); } else if (++offRoad >= 6) parkCart("Poistuit tieltä. Kärry jäi tien varteen.");
+}
+function loadChest() { if (!S.cart?.held || S.cart.chest) return; if (hasStuff(S.inv)) return deny("Tyhjennä kärry ennen arkun nostamista.");
+  const b = nearStores().find(b => b.name === "Arkku"); if (!b) return; S.built.splice(S.built.indexOf(b), 1); S.cart.chest = b; SND.drop(); save(); render(); }
+function unloadChest() { const b = S.cart?.chest; if (!b || !pos) return; b.p = pos.slice(); S.built.push(b); S.cart.chest = null; SND.drop(); save(); render(); }
+
+// ---------- Valmistus ----------
+const parts0 = r => [1,2,3].map(i => [r["Aine"+i], num(r["Määrä"+i])]).filter(([a, n]) => a && n);
+const helper = r => pos && S.built.find(b => C.makes[b.name]?.includes(r.Tuote.toLowerCase()) && dist(pos, b.p) <= REACH_M);
+const parts = r => helper(r) ? parts0(r).map(([a, n]) => [a, Math.ceil(n/2)]) : parts0(r);   // oikeassa rakennuksessa kuluu puolet aineista
+const knifeUses = r => parts0(r)[0][0] === "Kuivat luut" ? setting("Kuiva puukko käyttöä", 60) : setting("Märkä puukko käyttöä", 15);
+const isKnife = r => r.Tuote === "Puukko";
+function missing(r) {
+  const st = stock(), m = parts(r).filter(([a, n]) => (st[a] || 0) < n).map(([a, n]) => `${a} ${n - (st[a] || 0)}`);
+  if (!helper(r)) m.push(...list(r.Vaatii).filter(x => !has(x)));
+  if (r.Tuote === "Kärry" && pos && !onRoad(pos)) m.push("paikka tien varressa");
+  if ((r.Tyyppi === "rakennelma" || r.Tyyppi === "rakennus") && pos && danger(pos)) m.push("turvallinen paikka (ei tie, vesi tai piha)");
+  return m;
+}
+const owned = r => isKnife(r) ? (S.dur.Puukko || 0) >= knifeUses(r) : r.Tuote === "Kärry" ? !!S.cart : S.tools.includes(r.Tuote) || S.owned.includes(r.Tuote);
+function craft(i) {
+  const r = C.recipes[i]; if (!pos || missing(r).length || owned(r)) return;
+  const cost = parts(r); for (const [a, n] of cost) consume(a, n);
+  if (list(r.Vaatii).includes("Puukko") && !helper(r)) useKnife();
+  const count = num(r.Tulos) || 1;
+  if (isKnife(r)) { if (!S.tools.includes("Puukko")) S.tools.push("Puukko"); S.dur.Puukko = knifeUses(r); }
+  else if (r.Tyyppi === "työkalu") S.tools.push(r.Tuote);
+  else if (r.Tyyppi === "rakennelma" || r.Tyyppi === "rakennus") { const b = { name:r.Tuote, p:offset(pos, 6, (S.built.length % 3 - 1)*7) }; if (danger(b.p)) b.p = pos.slice();
+    if (STORES.includes(r.Tuote)) b.inv = {};
+    if (r.Tuote === "Nuotio") b.until = Date.now() + cost.reduce((s, [a, n]) => s + (FUEL[a] ? n*setting(FUEL[a], 1) : 0), 0)*60000;
+    S.built.push(b); }
+  else if (r.Tuote === "Kärry") S.cart = { p:pos.slice(), inv:{}, chest:null, held:false };
+  else if (r.Tyyppi === "väline") S.owned.push(r.Tuote);
+  else if (fits(S.inv, r.Tuote, count, S.carry) && !S.cart?.held) S.inv[r.Tuote] = (S.inv[r.Tuote] || 0) + count;
+  else toPile(r.Tuote, count);
+  S.made[r.Tuote] = (S.made[r.Tuote] || 0) + count;
+  cleanPiles(); SND.craft(); save(); render(); say("Valmistit: " + r.Tuote);
+}
+function carry(name) {
+  if (S.cart?.held || !C.cap[name]) return;
+  if (used(S.inv, name) > 1.000001) { render(); return deny("Tavarat eivät mahdu. Laske ensin osa maahan."); }
+  S.carry = name; save(); render();
+}
+
+// ---------- Tavoitteet ----------
+const GOALS = [
+  ["Tikku", "Kerää metsästä tikkuja tai risuja", () => S.made["+Tikku"] || S.made["+Risut"]],
+  ["Puukko", "Etsi luu ja tee siitä puukko", () => S.made.Puukko],
+  ["Naru", "Irrota puukolla juuria tai kuorta ja puno narua", () => S.made.Naru],
+  ["Kori", "Puno kori viidestä risusta", () => S.made.Kori],
+  ["Työpöytä", "Rakenna työpöytä: 10 keppiä ja 15 narua", () => S.made["Työpöytä"]],
+  ["Jänis", "Pyydystä eläin pellon laidalta", () => S.made["Jänis"] || S.made.Peura],
+  ["Nuotio", "Sytytä nuotio rasvalla", () => S.made.Nuotio],
+  ["Paistettu liha", "Paista ruokaa nuotiolla", () => Object.keys(S.made).some(k => k.startsWith("Paistettu"))],
+  ["Kirves", "Tee kirves kivestä, narusta ja kepistä", () => S.made.Kirves],
+  ["Arkku", "Rakenna arkku tavaroille", () => S.made.Arkku],
+  ["Saha", "Tee palkeet, sahanterä ja saha", () => S.made.Saha],
+  ["Varasto", "Sahaa lautoja ja pystytä ensimmäinen rakennus", () => Object.keys(C.makes).some(k => S.made[k])]
+];
+let goalNow = null;
+// ---------- Näkymät ----------
+const TABS = [["Alue","Metsä"],["Tavarat","Reppu"],["Rakenna","Kirves"],["Asetukset","Sahanterä"]];
+ART["Metsä"] = ART["Puu"];
+const btn = (act, arg, label, off) => `<button data-act="${act}" data-arg="${esc(arg)}"${off ? " disabled" : ""}>${esc(label)}</button>`;
+const row = (left, sub, act, arg, label, extra="", ico=left.split(" × ")[0], dim=false) => `<div class="row${dim ? " dim" : ""}">${icon(ico)}<div>${esc(left)}${sub ? `<small>${esc(sub)}</small>` : ""}</div>${extra}${act ? btn(act, arg, label, busy) : ""}</div>`;
+const NAMES = { "Tie":"Tie", "Polku":"Polku", "Piha":"Piha-alue" };
+function render() {
+  document.querySelector("nav").innerHTML = TABS.map(([t, i]) => `<button data-act="tab" data-arg="${t}" class="${t===tab?"on":""}" aria-pressed="${t===tab}">${icon(i, 26)}${t}</button>`).join("");
+  const here = pos && fetched ? Object.keys(typesAt(pos)).filter(k => !["Rakennus","Rata","Muu vesi"].includes(k)).map(k => NAMES[k] || k) : [];
+  $("status").textContent = !pos ? (testMode ? "Testitila" : poorGps ? `GPS on epätarkka (±${Math.round(poorGps)} m)` : "Haetaan sijaintia…")
+    : `${testMode ? "Testitila · " : ""}${fetched ? here.join(", ") || "Ei resurssialuetta" : fails ? "Karttadata puuttuu" : "Ladataan aluetta…"}`;
+  const full = Math.min(100, Math.round(used(S.inv, S.carry)*100));
+  $("bars").innerHTML = [["Kylläisyys", S.food, "#d88b3a"], ["Vesi", S.water, "#4aa3df"], [S.carry, S.cart?.held && S.cart.chest ? 100 : full, "#b7c46a"]].map(([n, v, c]) => `<div>${esc(n)}<i><b style="width:${Math.round(v)}%;background:${c}"></b></i></div>`).join("");
+  const d = pos && fetched ? danger(pos) : "";
+  const w = tooFast ? "Liikut liian lujaa. Peli odottaa, kunnes kävelet." : d === "Tie" ? "Olet tien vieressä. Katso liikenne." : d === "Rata" ? "Rata on lähellä. Pysy poissa raiteilta."
+    : d === "Piha" || d === "Rakennus" ? "Piha-alue. Pysy reitillä, täällä ei synny löytöjä." : d ? "Kartan mukaan olet veden päällä. Älä mene heikolle jäälle." : tired() ? "Olet uupunut. Syö ja juo, niin jaksat taas raskaat työt." : "";
+  $("warn").textContent = w; $("warn").style.display = w ? "block" : "none";
+  const g = GOALS.find(x => !x[2]()); if (goalNow && g !== goalNow && pos) { SND.goal(); say("Tavoite täyttyi: " + goalNow[1]); } goalNow = g;
+  $("panel").innerHTML = pos ? VIEW[tab]() : tab === "Asetukset" ? VIEW.Asetukset() : "<p>Odotetaan sijaintia. Mene ulos avoimelle paikalle ja anna selaimelle lupa sijaintiin.</p>" + `<div class="btns">${btn("test", "", "Kokeile ilman kävelyä")}</div>`;
+  syncMarks();
+}
+const count = l => l.reduce((o, i) => (o[i] = (o[i] || 0) + 1, o), {});
+const merge = l => { const t = {}; for (const inv of l) for (const [i, n] of Object.entries(inv)) if (n) t[i] = (t[i] || 0) + n; return t; };
+const VIEW = {
+  Alue() {
+    let h = goalNow ? `<div class="goal">${icon(goalNow[0], 34)}<div><small>Tavoite</small>${esc(goalNow[1])}</div></div>` : "", any = false;
+    const types = typesAt(pos), st = stock(), add = x => { h += x; any = true; };
+    const HOW = i => CHOP.includes(i) ? "Kaada" : HARD.includes(i) ? "Hakkaa" : i === "Kala" ? "Kalasta" : "Ota";
+    for (const [i, n] of Object.entries(count(nearItems().map(o => o.x.i)))) { const t = C.spawn.find(s => s.Esine === i)?.["Työkalu"]; add(row(`${i} × ${n}`, t && !has(t) ? `Tarvitset: ${t}` : (C.size[i] || "Pieni") + " löytö", "take", i, HOW(i))); }
+    if (freshWater()) add(row("Vesiraja", "Sammuta jano", "drink", "", "Juo", "", "Juomavesi"));
+    for (const [i, n] of Object.entries(merge(nearPiles().map(x => x.inv)))) add(row(`${i} × ${n}`, "Kasassa maassa", "pick", i, "Nosta"));
+    for (const b of nearStores()) { h += `<h3>${b.name} (${Math.round(used(b.inv, b.name)*100)} % täynnä)</h3><div class="btns">${btn("stashAll", "", "Säilö kaikki")}${b.name === "Arkku" && S.cart?.held && !S.cart.chest ? btn("loadChest", "", "Nosta arkku kärryyn") : ""}</div>`; any = true;
+      for (const [i, n] of Object.entries(b.inv)) if (n) h += row(`${i} × ${n}`, "", "unstash", i, "Ota"); }
+    const f = nearFire(); if (f) { const left = Math.ceil((f.until - Date.now())/60000), on = left > 0;
+      add(row("Nuotio", on ? `Palaa vielä noin ${left} min` : `Sammunut · polttopuuta ${f.fuel || 0} min`, on ? "" : "light", "", "Sytytä", "", on ? "Nuotio" : "Sammunut nuotio"));
+      h += `<div class="btns">${Object.keys(FUEL).filter(i => st[i]).map(i => btn("fuel", i, `Lisää ${i.toLowerCase()} (+${setting(FUEL[i], 1)} min)`)).join("")}</div>`; }
+    if (S.cart?.held) { add(row("Kärry", S.cart.chest ? "Kyydissä arkku" : "Vedät kärryä. Pysy tiellä.", "park", "", "Jätä")); if (S.cart.chest) h += `<div class="btns">${btn("unloadChest", "", "Laske arkku maahan")}</div>`; }
+    else if (cartNear()) add(row("Kärry", hasStuff(S.cart.inv) ? "Kyydissä " + Object.entries(S.cart.inv).filter(x => x[1]).map(([i, n]) => `${n} ${i}`).join(", ") : S.cart.chest ? "Kyydissä arkku" : "Tyhjä", "grab", "", "Vedä"));
+    if (ripe().length) add(row(`Sato × ${ripe().length}`, "Valmis korjattavaksi", "harvest", "", "Korjaa", "", "Vilja"));
+    if ("Pelto" in types) for (const i of CROPS) if (st[i]) add(row(i, `Istuta 1, sadosta saat ${setting("Sato istutuksesta", 4)}`, "plant", i, "Istuta", "", "Taimi"));
+    if (!any) h += `<p>Ei mitään lähellä. Kävele eteenpäin, niin uusi ruutu avautuu.${testMode ? " Testitilassa napauta karttaa, niin hahmo juoksee sinne." : ""}</p>`;
+    return h + "<small>Katso liikenne ja ympäristö. Älä juokse eläimen perässä tielle, jäälle, viljellylle pellolle tai muiden pihoille.</small>";
+  },
+  Tavarat() {
+    const store = nearStores().length;
+    let h = S.cart?.held ? `<div class="row">${icon("Kärry")}<div>Vedät kärryä<small>Vain keskikokoisia ja isoja tavaroita</small></div></div>`
+      : `<div class="row">${icon(S.carry)}<label for="carry">Kantoväline</label><select id="carry">${[...new Set(S.owned)].map(o => `<option ${o===S.carry?"selected":""}>${esc(o)}</option>`).join("")}</select></div>`;
+    if (!hasStuff(S.inv)) h += "<p>Et kanna mitään.</p>";
+    for (const [i, n] of Object.entries(S.inv)) if (n) h += row(`${i} × ${n}`, C.size[i] || "Pieni", "drop", i, "Laske", store ? btn("stash", i, "Säilö") : "");
+    const foods = Object.entries(stock()).filter(([i, n]) => n && C.food[i]);
+    if (foods.length) h += "<h3>Syötävää ja juotavaa</h3>" + foods.map(([i, n]) => row(`${i} × ${n}`, [C.food[i].food && `Ruoka +${C.food[i].food}`, C.food[i].water && `Vesi +${C.food[i].water}`].filter(Boolean).join(", "), "eat", i, C.food[i].food ? "Syö" : "Juo")).join("");
+    if (S.tools.length) h += "<h3>Työkalut</h3>" + S.tools.map(t => row(t, t === "Puukko" ? `Kestää vielä ${S.dur.Puukko} käyttöä` : "Kestävä")).join("");
+    if (S.built.length || S.cart) h += "<h3>Rakennelmat</h3>" + S.built.map(b => row(b.name, dist(pos, b.p) < 1000 ? `${Math.round(dist(pos, b.p))} m päässä` : `${(dist(pos, b.p)/1000).toFixed(1).replace(".", ",")} km päässä`)).join("") + (S.cart && !S.cart.held && S.cart.p ? row("Kärry", `${Math.round(dist(pos, S.cart.p))} m päässä`) : "");
+    return h;
+  },
+  Rakenna() {
+    const l = C.recipes.map((r, i) => ({ r, i, m:missing(r), own:owned(r) })), ok = x => !x.m.length && !x.own;
+    const one = ({ r, i, m, own }) => { const b = helper(r), eff = C.makes[r.Tuote]?.length ? " · täällä puolet halvemmalla: " + C.makes[r.Tuote].join(", ") : "";
+      return row(r.Tuote + (num(r.Tulos) > 1 ? ` × ${num(r.Tulos)}` : ""), parts(r).map(([a, n]) => `${n} ${a}`).join(" + ") + (b ? ` (${b.name})` : "") + (isKnife(r) ? ` · ${knifeUses(r)} käyttöä` : "") + eff + (own ? " · sinulla on jo" : m.length ? ` · puuttuu: ${m.join(", ")}` : ""), ok({ m, own }) ? "craft" : "", i, "Tee", "", r.Tuote, !ok({ m, own })); };
+    const part = (t, f) => { const x = l.filter(f); return x.length ? `<h3>${t}</h3>` + x.map(one).join("") : ""; };
+    return `<small>Käyttää kantamuksesi sekä ${REACH_M} metrin sisällä olevat kasat, arkut ja varastot.</small>` + part("Voit tehdä nyt", ok) + part("Tarvikkeet ja työkalut", x => !ok(x) && !["rakennus","ruoka"].includes(x.r.Tyyppi)) + part("Ruoka", x => !ok(x) && x.r.Tyyppi === "ruoka") + part("Rakennukset", x => !ok(x) && x.r.Tyyppi === "rakennus");
+  },
+  Asetukset() {
+    let h = `<h3>Peli</h3><div class="btns">${window.DEMO ? "" : testMode ? btn("gps", "", "Pelaa kävellen (GPS)") : btn("test", "", "Kokeile ilman kävelyä")}${testMode && !window.DEMO ? btn("jump", "", "Siirry kartan keskelle") : ""}${btn("safety", "", "Ohjeet ja turvallisuus")}${btn("reset", "", "Aloita peli alusta")}</div>`;
+    if (!window.DEMO) h += `<h3>Kartta</h3><div class="row"><label for="src">Pohjakartta</label><select id="src">${Object.entries(SOURCES).map(([k, s]) => `<option value="${k}" ${k === mapCfg.src ? "selected" : ""} ${k === "mml" && !mapCfg.mml ? "disabled" : ""}>${s.name}</option>`).join("")}</select></div>
+      <p><label for="mml">Maanmittauslaitoksen API-avain (ilmainen)</label><input type="text" id="mml" autocomplete="off" value="${esc(mapCfg.mml)}"></p><p><label for="esri">Esrin API-avain</label><input type="text" id="esri" autocomplete="off" value="${esc(mapCfg.esri)}"></p><small>Avaimet jäävät vain tähän laitteeseen.</small>`;
+    if (isCreator()) h += `<h3>Pelin luoja</h3><p>Tuo asetukset taulukosta (.xlsx).</p><input type="file" id="file" accept=".xlsx" aria-label="Asetustaulukko"><div class="btns">${btn("defaults", "", "Palauta oletusasetukset")}</div>`;
+    return h + "<small>Peli tallentuu vain tähän selaimeen. Sijaintihistoriaa ei tallenneta: avatut ruudut unohtuvat seuraavassa uusiutumisessa. Laskemiesi tavaroiden, rakennelmien ja istutusten paikat säilyvät laitteessa.</small>";
+  }
+};
+const FAB = (d, x="") => `<svg viewBox="0 0 24 24" fill="none" stroke="#2b1b0e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${d}${x}</svg>`;
+function fabs() {
+  $("fabs").innerHTML = `<button data-act="center" aria-label="Keskitä minuun" style="${follow ? "" : "background:#fff3c4"}">${FAB('<circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>')}</button>`
+    + (window.DEMO ? "" : `<button data-act="layer" aria-label="Vaihda pohjakartta">${FAB('<path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/>')}</button>`)
+    + `<button data-act="sound" aria-label="${soundOn ? "Äänet pois" : "Äänet päälle"}">${FAB('<path d="M4 9v6h4l5 4V5L8 9z"/>', soundOn ? '<path d="M16 9q2 3 0 6M19 6q4 6 0 12"/>' : '<path d="M16 9l5 6M21 9l-5 6"/>')}</button>`;
+}
+function startCard(again) {
+  $("start").innerHTML = `<div class="card"><div class="art">${["Jänis","Nuotio","Peura"].map(i => icon(i, 62)).join("")}</div><h1>Eränkävijä</h1>
+    <p>Kulje maastossa, kerää, valmista ja pyydystä. Uusi ruutu avautuu, kun astut siihen.${window.DEMO ? " Tässä kokeiluversiossa napautat karttaa ja hahmo juoksee sinne." : ""}</p>
+    <ul><li>Katso liikenne, älä ruutua. Pysähdy ennen kuin kosket puhelimeen.</li><li>Älä mene heikolle jäälle, pihoille, viljellyille pelloille tai raiteille. Löydöt voi poimia ${setting("Keräysetäisyys m", 40)} metrin päästä.</li><li>Peli ei etene, jos liikut yli ${setting("Suurin nopeus km/h", 20)} km/h.</li></ul>
+    ${again ? btn("close", "", "Jatka peliä") : (window.DEMO ? "" : btn("gps", "", "Lähde kävelemään (GPS)")) + btn("test", "", window.DEMO ? "Aloita" : "Kokeile ilman kävelyä")}</div>`;
+  $("start").classList.add("open");
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("button[data-act]"); if (!b) return; const { act, arg } = b.dataset;
+  ({ tab:() => { tab = arg; $("panel").scrollTop = 0; render(); }, take:() => take(arg), pick:() => pick(arg), drop:() => drop(arg), craft:() => craft(+arg), eat:() => eat(arg), drink, fuel:() => fuel(arg), light, plant:() => plant(arg), harvest,
+    stash:() => stash(arg), stashAll, unstash:() => unstash(arg), grab:grabCart, park:() => parkCart(), loadChest, unloadChest,
+    test:startTest, gps:startGps, safety:() => startCard(true), close:() => $("start").classList.remove("open"),
+    center:() => { follow = true; if (pos) map?.setView(pos, Math.max(17, map.getZoom())); fabs(); },
+    sound:() => { soundOn = !soundOn; store("ääni", soundOn); fabs(); SND.pick(); },
+    layer:() => { const o = ["esri", ...(mapCfg.mml ? ["mml"] : []), "paper"]; setSource(o[(o.indexOf(mapCfg.src) + 1) % o.length]); say("Pohjakartta: " + SOURCES[mapCfg.src].name); },
+    jump:() => { if (!testMode || !map) return; const c = map.getCenter(); target = null; place([c.lat, c.lng]); },
+    defaults:() => { if (!isCreator()) return; sheets = DEFAULTS; store("asetukset", null); compile(); render(); say("Oletukset palautettu."); },
+    reset:() => { if (b.textContent !== "Vahvista nollaus") b.textContent = "Vahvista nollaus"; else { try { localStorage.removeItem(saveKey()); } catch {} resetWorld(); render(); say("Peli alkoi alusta."); } }
+  })[act]?.();
+});
+const script = src => new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = no; document.head.append(s); });
+document.addEventListener("change", async e => {
+  if (e.target.id === "carry") carry(e.target.value);
+  if (e.target.id === "src") setSource(e.target.value);
+  if (e.target.id === "mml" || e.target.id === "esri") { const k = e.target.id; mapCfg[k] = e.target.value.trim(); setSource(mapCfg[k] ? k : mapCfg.src); say("Karttavalinta tallennettu."); }
+  if (e.target.id !== "file" || !e.target.files[0] || !isCreator()) return;
+  const file = e.target.files[0];
+  try {
+    if (!window.XLSX) await script("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
+    const wb = XLSX.read(await file.arrayBuffer()), next = { ...DEFAULTS }, got = [];
+    for (const name of Object.keys(DEFAULTS)) {
+      if (!wb.Sheets[name]) continue;
+      const r = XLSX.utils.sheet_to_json(wb.Sheets[name], { header:1, raw:true, defval:"" });
+      const need = DEFAULTS[name][0].filter(c => c !== "Arvo" || name === "Asetukset");
+      if (!need.every(c => r[0]?.includes(c))) return say(`Välilehdeltä ${name} puuttuu sarake. Vaaditaan: ${need.join(", ")}`);
+      next[name] = r.map(x => x.map(v => typeof v === "string" ? v.trim() : v)); got.push(name);
+    }
+    if (!got.length) return say("Tiedostosta ei löytynyt pelin välilehtiä.");
+    sheets = next; store("asetukset", sheets); compile(); render(); say("Tuotu: " + got.join(", "));
+  } catch { say("Tiedostoa ei voitu lukea."); }
+});
+addEventListener("hashchange", render);
+
+// ---------- Liike ja pelisilmukka ----------
+function resetWorld() { for (const a of animals) a.m?.remove(); animals = []; for (const v of marks.values()) v.m.remove(); marks.clear(); loadGame(); goalNow = null; redraw(); }
+function place(p) {
+  pos = p; lastMove = Date.now();
+  if (map) { if (!me) { me = L.marker(p, { icon:sprite("Pelaaja", 44), zIndexOffset:1000, keyboard:false, interactive:false }).addTo(map); me.getElement()?.classList.add("me"); map.setView(p, 17); } else { me.setLatLng(p); if (follow) map.panTo(p, { animate:!testMode }); } }
+  redraw(); fetchAreas(p);
+}
+function move(p) {
+  if (pos) { const d = dist(pos, p); if (d < 200) { const km = d/1000; S.food = Math.max(0, S.food - km*(C.set["Nälkä kilometrillä"] ?? 10)); S.water = Math.max(0, S.water - km*(C.set["Jano kilometrillä"] ?? 15)); } }
+  place(p);
+}
+function switchMode(test) { save(); $("start").classList.remove("open"); fishEnd(); if (testMode !== test || !pos) { testMode = test; pos = target = null; fetched = null; me?.remove(); me = null; resetWorld(); } follow = true; fabs(); audio(); }
+let watchId = null, lastFix = null, wake = null;
+async function keepAwake() { try { wake = await navigator.wakeLock?.request("screen"); } catch {} }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && watchId !== null) keepAwake(); });
+function startTest() { if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; wake?.release?.(); wake = null; } switchMode(true); tooFast = false; if (!pos) place(window.DEMO?.start || EXAMPLE); say("Napauta karttaa: hahmo juoksee sinne."); render(); }
+function startGps() {
+  if (!navigator.geolocation || !window.isSecureContext) return say("Sijainti toimii vain https-osoitteessa ja selaimessa, joka tukee sitä. Voit kokeilla testitilaa.");
+  switchMode(false); render(); keepAwake(); if (watchId !== null) return; lastFix = null;
+  watchId = navigator.geolocation.watchPosition(onFix, err => {
+    if (err.code === 1) { navigator.geolocation.clearWatch(watchId); watchId = null; say("Sijaintilupa puuttuu. Salli sijainti selaimen asetuksista ja yritä uudelleen."); if (!pos) startCard(); }
+    else if (!pos) say("Sijaintia ei löydy vielä. Mene avoimelle paikalle.");
+  }, { enableHighAccuracy:true, maximumAge:2000, timeout:30000 });
+}
+function onFix(g) {
+  if (testMode) return; const { latitude, longitude, accuracy, speed } = g.coords;
+  if (accuracy >= 60) { poorGps = accuracy; if (!pos) render(); return; } poorGps = 0;
+  const p = [latitude, longitude], now = g.timestamp || Date.now();
+  // Nopeus lasketaan vähintään viiden sekunnin välein, jotta GPS:n hypähdys ei näytä autolta
+  let v = speed; if (!lastFix) lastFix = { p, now }; const dt = (now - lastFix.now)/1000;
+  if (v == null && dt >= 5) v = dist(p, lastFix.p)/dt; if (dt >= 5) lastFix = { p, now };
+  if (v != null) { const was = tooFast; tooFast = v*3.6 > setting("Suurin nopeus km/h", 20); if (was !== tooFast) render(); }
+  if (!pos || dist(pos, p) >= 3) move(p);   // paikallaan huojuva GPS ei kuluta ruokaa
+}
+let lastCell = "", lastTick = Date.now(), beat = 0;
+setInterval(() => {
+  const now = Date.now(), dt = Math.min(2, (now - lastTick)/1000); lastTick = now; beat++;
+  if (!pos || $("start").classList.contains("open")) return;
+  if (testMode && target && !fishing) {   // testitilan juoksunopeus 18 km/h
+    const d = dist(pos, target), step = 18/3.6*dt;
+    const next = d <= step ? target : [pos[0] + (target[0]-pos[0])*step/d, pos[1] + (target[1]-pos[1])*step/d];
+    if (WATER.includes(danger(next)) && !WATER.includes(danger(pos))) { target = null; say("Vesi tulee vastaan. Kierrä rantaa pitkin."); }
+    else { move(next); if (d <= step) target = null; }
+  }
+  me?.getElement()?.classList.toggle("still", now - lastMove > 1500);
+  tickAnimals(dt); fetchAreas(pos); openCell(); tickCart();
+  if (beat % 40 === 0) { const f = nearFire(); if (f && f.until > now) SND.fire(); else if (Math.random() < .3 && "Metsä" in typesAt(pos)) SND.bird(); }
+  // Piirretään paneeli uudelleen vain, kun jokin näkyvä muuttui, jotta napit eivät katoa sormen alta
+  const id = [cellOf(pos).id, !!fetched, danger(pos), Object.keys(typesAt(pos)), nearItems().map(o => o.x.p), nearPiles().length, nearStores().length, !!nearFire() && Math.ceil((nearFire().until - now)/60000), !!cartNear(), ripe().length, tired(), S.food/2 | 0, S.water/2 | 0].join();
+  if (id !== lastCell && !(document.activeElement?.matches("input,select"))) { lastCell = id; render(); save(); } else syncMarks();
+}, 500);
+setSource(mapCfg.src); fabs(); startCard();
+</script></body></html>
